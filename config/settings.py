@@ -70,9 +70,29 @@ FILTER_STALE_RESET_S = 0.5
 VELOCITY_K_SIGMA = 3.0           # v_min = k * sigma / dt
 INTENT_CONFIRM_FRAMES = 3
 
-# --- Gesture state machine hysteresis
-GESTURE_CONFIRM_FRAMES_ON = 3
-GESTURE_CONFIRM_FRAMES_OFF = 5
+# --- Gesture state machine hysteresis (JITTER_DESIGN §6, DECISIONS D7)
+GESTURE_CONFIRM_FRAMES_ON = 3    # consecutive activation frames → ACTIVE
+GESTURE_CONFIRM_FRAMES_OFF = 5   # consecutive release frames → IDLE
+
+# --- Gesture definitions (Phase 3; distances normalized by hand_scale)
+# PINCH: thumb-tip→index-tip distance ÷ hand_scale. Hysteresis band: enter
+# below ON, exit above OFF (OFF > ON kills boundary flicker; JITTER_DESIGN
+# §6 k_on/k_off). The σ-adaptive refinement (μ + k·σ from measured noise)
+# lands in the Phase 10 calibration flow; these are the Phase 3 defaults.
+PINCH_DISTANCE_ON = 0.35
+PINCH_DISTANCE_OFF = 0.55
+
+# Extended-finger test: tip farther from the wrist than the PIP joint times
+# this ratio (1.0 = strictly farther; straight fingers measure ~1.3-1.6,
+# curled ~0.7-0.9). Counted for index/middle/ring/pinky + thumb (thumb uses
+# its IP joint).
+FINGER_EXTENDED_RATIO = 1.0
+# OPEN_PALM / FIST hysteresis on the extended-finger count (threshold
+# hysteresis + temporal confirmation together kill flicker at the boundary).
+OPEN_PALM_ACTIVATE_EXTENDED = 4   # ≥ this many extended fingers → open palm
+OPEN_PALM_RELEASE_EXTENDED = 3    # drop below this → palm released
+FIST_ACTIVATE_EXTENDED = 1        # ≤ this many extended fingers → fist
+FIST_RELEASE_EXTENDED = 2         # rise above this → fist released
 
 # --- Interaction sensitivity (meaningful params, spec section 18)
 ROTATION_SENSITIVITY = 1.0

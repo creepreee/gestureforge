@@ -34,16 +34,18 @@ Full rationale: `docs/DECISIONS.md`
 See `docs/phases/` — Phase 1 (tracking) is fully specified; later phases are
 stubs that get expanded when the previous phase passes its exit criteria.
 
-## Status (2026-09-08)
+## Status (2026-09-09)
 
 | Phase | Status |
 |---|---|
-| 1 — Tracking | ✅ complete (D9a confidence fallback; sustained-30FPS check carried into Phase 2) |
-| 2 — Filtering | 🔄 in progress — T2.1–T2.8 done (36 tests passing); **T2.9 sustained ≥30 FPS measurement with hands in view still open** (`docs/phases/PHASES_2_TO_10.md`) |
-| 3–10 | ⬜ not started |
+| 1 — Tracking | ✅ complete (D9a confidence fallback) |
+| 2 — Filtering | ✅ complete — T2.1–T2.9 (T2.9 resolved as a documented ~22 FPS deviation, D10; filter tuned live: MAD gate + dead-zone fixes for fast-wave/fist tracking) |
+| 3 — Gestures | 🔄 in progress — T3.1–T3.4 done (PINCH/OPEN_PALM/FIST + hysteresis engine, 47 tests); T3.6 live validation pending |
+| 4–10 | ⬜ not started |
 
-Deviation D9a: mediapipe 1.0.1 provides no landmark visibility scores; a
-documented geometric fallback drives the confidence policy (`docs/DECISIONS.md`).
+Deviations: D9a (mediapipe 1.0.1 provides no landmark visibility scores; a
+documented geometric fallback drives the confidence policy) and D10 (≥ 30 FPS
+accepted at ~22 FPS headless on this machine) — `docs/DECISIONS.md`.
 
 ## Quickstart (Phase 1, once implemented)
 

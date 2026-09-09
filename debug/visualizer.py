@@ -1,9 +1,9 @@
-"""Debug visualizer: OpenCV overlay (T1.6 + T2.7).
+"""Debug visualizer: OpenCV overlay (T1.6 + T2.7 + T3.x).
 
-Draws landmarks, FPS, confidence, handedness, hand scale. Phase 2 adds the
-raw-vs-filtered overlay: filtered landmarks solid, raw dimmed, toggle with
-the 'f' key (the Frame carries both slots side by side — ARCHITECTURE
-invariant 1).
+Draws landmarks, FPS, confidence, handedness, hand scale, and the live
+gesture state ("gesture notice", Phase 3). Phase 2 adds the raw-vs-filtered
+overlay: filtered landmarks solid, raw dimmed, toggle with the 'f' key (the
+Frame carries both slots side by side — ARCHITECTURE invariant 1).
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ import cv2
 import numpy as np
 
 from config import settings
+from gestures.gesture_engine import GestureState
 from vision.frame import Confidence, Frame, Landmark
 
 # MediaPipe hand skeleton connections (landmark index pairs).
@@ -44,7 +45,7 @@ def _to_pixel(view_xy, width: int, height: int):
 class Visualizer:
     """OpenCV overlay window for the vision loop."""
 
-    WINDOW_NAME = "GestureForge — Phase 2 filtering (f: raw/filter toggle)"
+    WINDOW_NAME = "GestureForge — Phase 3 gestures (f: raw/filter toggle)"
 
     def __init__(self, show: bool = True):
         self.show = show
@@ -61,6 +62,7 @@ class Visualizer:
         capture_ms: float = 0.0,
         detect_ms: float = 0.0,
         show_filtered: bool = True,
+        gestures: Optional[dict] = None,
     ) -> np.ndarray:
         """Annotate a camera frame with the pipeline state. Returns a copy."""
         if not self.show:
@@ -106,6 +108,25 @@ class Visualizer:
                 0.7, (255, 255, 255), 2, cv2.LINE_AA,
             )
             y += 26
+
+        # Gesture notice (Phase 3): ACTIVE gestures bold green, transitional
+        # states dimmed, IDLE hidden.
+        if gestures:
+            for name in sorted(gestures):
+                state = gestures[name]
+                if state is GestureState.IDLE:
+                    continue
+                if state is GestureState.ACTIVE:
+                    text, color, thick = f"{name}: ACTIVE", (80, 220, 80), 2
+                else:
+                    text, color, thick = (
+                        f"{name}: {state.value}", (200, 200, 200), 1
+                    )
+                cv2.putText(
+                    canvas, text, (12, y), cv2.FONT_HERSHEY_SIMPLEX,
+                    0.7, color, thick, cv2.LINE_AA,
+                )
+                y += 26
 
         return canvas
 

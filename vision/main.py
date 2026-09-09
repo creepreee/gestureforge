@@ -15,6 +15,7 @@ from config import settings
 from debug.landmark_log import LandmarkLog
 from debug.telemetry import Telemetry
 from debug.visualizer import Visualizer
+from gestures.gesture_engine import GestureEngine
 from vision import confidence as confidence_mod
 from vision.filters import HandFilter
 from vision.hand_tracker import HandTracker
@@ -45,6 +46,7 @@ def main() -> int:
     )
     visualizer = Visualizer(show=not args.no_window)
     hand_filter = HandFilter()
+    gesture_engine = GestureEngine()
 
     frames_processed = 0
     start = time.perf_counter()
@@ -104,6 +106,11 @@ def main() -> int:
                     timestamp_ms=frame.timestamp_ms,
                 )
                 last_timestamp_ms = frame.timestamp_ms
+
+                # Phase 3: gesture engine consumes FILTERED hands + confidence
+                # (ARCHITECTURE invariant 2). Events drive interaction in
+                # Phase 4; the HUD shows the live state below.
+                gesture_engine.update(frame, [c.level for c in hand_confs])
                 if landmark_log:
                     landmark_log.write_frame(frame)
                 process_ms = (time.perf_counter() - t2) * 1000
@@ -124,6 +131,7 @@ def main() -> int:
                 canvas = visualizer.draw(
                     display_bgr, frame, fps, capture_ms, detect_ms,
                     show_filtered=visualizer.show_filtered,
+                    gestures=gesture_engine.states,
                 )
                 running = visualizer.show_frame(canvas)
                 frames_processed += 1

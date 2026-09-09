@@ -36,12 +36,16 @@ live in `config/settings.py`; nothing hard-coded at call sites.
 
 ---
 
-# Phase 3 — Gesture Recognition (stub)
+# Phase 3 — Gesture Recognition
 
-`gestures/definitions.py`: PINCH (thumb-index distance vs hand-scale σ-adaptive
-thresholds), OPEN_PALM (extended-finger count), FIST. Each gesture = declarative
-`Gesture(name, activation, update, release, min_confirm_frames, min_release_frames)`
-evaluated by `gesture_engine.py`. Unit tests on recorded landmark sequences.
+## Tasks
+
+- [x] T3.1 `gestures/definitions.py` — declarative `Gesture(name, activation, update, release, min_confirm_frames, min_release_frames)` (D7): PINCH (thumb-index distance ÷ hand_scale, hysteresis band 0.35/0.55), OPEN_PALM (extended-finger count ≥ 4 → ≤ 3 release), FIST (≤ 1 → > 2 release). Extended-finger test: tip farther from wrist than PIP × `FINGER_EXTENDED_RATIO`.
+- [x] T3.2 `gestures/gesture_engine.py` — per-gesture hysteresis machine IDLE→PENDING→ACTIVE→RELEASING→IDLE with temporal confirmation (3 on / 5 off) and threshold hysteresis (§6); confidence gating: frame < MEDIUM HOLDS silently (invariant 5); no hands → immediate release; events `activated/updated/released` with `update` payload (Phase 4 anchors).
+- [x] T3.3 Wire into `vision/main.py` — engine consumes FILTERED hands + confidence after filtering (invariant 2); `GestureEngine.states` rendered in the debug HUD as the gesture notice (ACTIVE green, transitional dimmed, IDLE hidden).
+- [x] T3.4 `tests/test_gestures.py` — synthetic landmark sequences: flicker suppression, PINCH lifecycle + hysteresis band, release flicker, OPEN_PALM/FIST detection, LOW-confidence HOLD, no-hands release. 47 tests total passing.
+- [ ] T3.5 σ-adaptive thresholds (μ + k·σ per JITTER_DESIGN §6) — deferred to the Phase 10 calibration flow; defaults measured above are in `config/settings.py`.
+- [ ] T3.6 Live validation run — PINCH/OPEN_PALM/FIST on the real hand with the HUD notice; tune `PINCH_DISTANCE_*` and the extended-finger ratio from real data (2026-09-09, pending).
 
 ---
 
