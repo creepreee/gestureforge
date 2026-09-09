@@ -152,6 +152,27 @@ def test_burst_reset_recovers_from_sustained_rejects():
     assert abs(out[-1] - 0.5) < 0.15
 
 
+def test_fast_continuous_motion_is_not_starved_by_gate():
+    """Sustained fast motion (a fold/ramp) is followed, not gated away.
+
+    Regression for the 2026-09-09 live observation: a fast finger fold
+    produces consecutive rejected samples that DISAGREE with each other
+    (they are moving), so an agreement-based level-shift confirmation never
+    fired and the output sat at the stale prediction until the burst reset
+    (~9 frames — fingers visibly deformed). The burst reset must fire after
+    a few consecutive rejects so the ramp is tracked within a small lag.
+    """
+    chain = RobustOneEuro()
+    ramp = [0.08 * i for i in range(1, 7)]       # 0.08..0.48, fast fold
+    samples = [0.0] * 30 + ramp + [0.48] * 60
+    out = _run(chain, samples)
+    # during the ramp, output trails the raw by at most 3 frames
+    for i, y in enumerate(out[30:30 + len(ramp)]):
+        assert abs(y - ramp[i]) < 0.15 or i <= 2
+    # once the fold holds, output converges to the new level quickly
+    assert abs(out[30 + len(ramp) + 4] - 0.48) < 0.05
+
+
 def test_dead_zone_slow_drift_stays_trackable():
     """Slow real drift inside the dead zone is followed, not swallowed."""
     chain = RobustOneEuro()

@@ -35,7 +35,14 @@ DEAD_ZONE_SLOW_SCALE = 0.25      # cutoff multiplier inside the dead zone
                                  #  suppressing per-frame jitter ~4-5x)
 OUTLIER_WINDOW = 15              # rolling window for median/MAD
 OUTLIER_N_MAD = 4.0              # reject if |x - median| > n * robust_sigma
-OUTLIER_BURST_RESET = 8          # consecutive rejects before filter reset
+# Consecutive rejects before the filter re-seeds on the raw value. Was 8
+# (2026-09-08); measured 2026-09-09 on live fist/finger-fold gestures that
+# sustained fast motion starved the filter for ~9 frames (~560 ms) because
+# moving samples never agree with each other, so the old level-shift
+# confirmation never fired — filtered fingers visibly deformed. 2 = the
+# third consecutive reject re-seeds; the LOW/NONE confidence freeze is what
+# guards against garbage snaps, so the burst count can be this small.
+OUTLIER_BURST_RESET = 2
 MAD_WARMUP = 3                   # samples before the MAD gate is trusted
 
 # Confidence coupling (JITTER_DESIGN §3): effective cutoff multiplied by:

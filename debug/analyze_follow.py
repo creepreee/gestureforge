@@ -101,6 +101,11 @@ def still_mask(raw_wrist: np.ndarray, thr: float = 0.01) -> np.ndarray:
     return mask
 
 
+def per_frame_deltas(x: np.ndarray) -> np.ndarray:
+    """Per-frame landmark displacement (n-1, 21) — drift-invariant jitter."""
+    return np.linalg.norm(np.diff(x, axis=0), axis=2)
+
+
 def main() -> int:
     if len(sys.argv) != 2:
         print(__doc__)
@@ -130,25 +135,58 @@ def main() -> int:
                   f"max {dj.max() * 1000:.1f}  (x1000 view units)")
 
         # Deformation: filtered adjacent-pair length vs raw, per frame.
+        # Frames where the raw pair is nearly coincident in projection (e.g.
+        # a folded finger seen end-on: raw DIP≈TIP) explode the ratio for
+        # even a tiny filtered offset — a metric artifact, not deformation.
+        # Only count pairs whose raw length is > 5% of that pair's
+        # track-median length.
         ratios = []
         for a, b in ADJACENT_PAIRS:
             len_raw = np.linalg.norm(raw[:, a] - raw[:, b], axis=1)
             len_fil = np.linalg.norm(fil[:, a] - fil[:, b], axis=1)
-            ratios.append(len_fil / np.maximum(len_raw, 1e-9))
+            med = np.median(len_raw)
+            ok = len_raw > 0.05 * max(med, 1e-9)
+            ratios.append(np.where(ok, len_fil / np.maximum(len_raw, 1e-9), 1.0))
         ratios = np.stack(ratios)  # (pairs, n)
         dev = np.abs(ratios - 1.0)
-        print(f"  deformation (filtered/raw pair length): "
+        print(f"  deformation (filtered/raw pair length, well-defined pairs): "
               f"p95 dev {np.percentile(dev, 95) * 100:.1f}%, "
               f"max dev {dev.max() * 100:.1f}%")
 
-        # Jitter suppression while still (hand held steady).
-        m = still_mask(raw[:, 0, :])
+        # Divergence events: consecutive frames where the worst landmark
+        # error exceeds 0.1 view units (~10% of a hand) — the visible "yellow
+        # detaches from white" moments.
+        worst = d.max(axis=1)                      # (n,)
+        events, run = [], []
+        for i, e in enumerate(worst):
+            if e > 0.100:
+                run.append(e)
+            elif run:
+                events.append(run)
+                run = []
+        if run:
+            events.append(run)
+        if events:
+            lens = [len(e) for e in events]
+            peaks = [max(e) for e in events]
+            print(f"  divergence events (worst err > 0.1): {len(events)} "
+                  f"({100 * len(events) / n:.0f}% of track time)"
+                  f"  max duration {max(lens)} frames, "
+                  f"max peak {max(peaks) * 1000:.0f} (x1000)")
+        else:
+            print("  divergence events (worst err > 0.1): none")
+
+        # Jitter suppression while still: per-frame deltas are drift-invariant
+        # (positional std conflates slow drift with per-frame noise).
+        m = still_mask(raw[:, 0, :])[1:]  # align with delta arrays
         if m.sum() >= 10:
-            raw_std = np.std(raw[m, :, :2], axis=0).mean()
-            fil_std = np.std(fil[m, :, :2], axis=0).mean()
-            print(f"  still frames {m.sum()}: raw std {raw_std * 1000:.2f} "
-                  f"-> filtered std {fil_std * 1000:.2f} "
-                  f"({(1 - fil_std / raw_std) * 100:.0f}% suppressed)")
+            rd = per_frame_deltas(raw)
+            fd = per_frame_deltas(fil)
+            raw_j = rd[m].mean()
+            fil_j = fd[m].mean()
+            print(f"  still frames {m.sum()}: per-frame jitter "
+                  f"raw {raw_j * 1000:.2f} -> filtered {fil_j * 1000:.2f} "
+                  f"({(1 - fil_j / raw_j) * 100:.0f}% suppressed)")
 
     return 0
 

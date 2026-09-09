@@ -22,11 +22,14 @@ Design notes:
   entirely (HOLD). While frozen, the gate and σ estimator keep consuming raw
   data so statistics stay current, and a genuine re-acquisition trips the
   burst reset — the filter snaps to truth at resume instead of fighting it.
-- **Level-shift confirmation** (§4 refinement): a single gate-rejected sample
-  is a spike → substituted by the prediction. Two consecutive rejected
-  samples that agree with each other are a level shift (real motion) → the
-  chain re-seeds on the new level immediately. This keeps the < 5-frame step
-  response of JITTER_DESIGN §9 without letting single spikes through.
+- **Burst reset on consecutive rejects** (§4): a single gate-rejected sample
+  is a spike → substituted by the prediction. Once `OUTLIER_BURST_RESET`
+  consecutive samples are rejected, the deviation is real motion (a fold, a
+  wave — consecutive samples *disagree* while moving, so an agreement check
+  starves the filter; measured 2026-09-09: fist/finger-fold lag up to
+  300 ms) → the chain re-seeds on the new level immediately. The confidence
+  freeze (LOW/NONE output never moves) is what protects against garbage
+  snaps, so the burst count can be tiny (2).
 - Pure numpy/math — no cv2/mediapipe imports, so unit tests run headless.
 """
 
@@ -193,7 +196,6 @@ class RobustOneEuro:
         self._sigma_est = SigmaEstimator()
         self._gate = MADOutlierGate()
         self._outlier_run = 0
-        self._pending: Optional[float] = None   # last rejected raw sample
         self._deadzone_center: Optional[float] = None
         self._last_output: Optional[float] = None
 
@@ -203,7 +205,6 @@ class RobustOneEuro:
         self._sigma_est.reset(x)
         self._gate.clear(x)
         self._outlier_run = 0
-        self._pending = None
         self._deadzone_center = x
         self._last_output = x
 
@@ -253,22 +254,15 @@ class RobustOneEuro:
 
         if rejected:
             self._outlier_run += 1
-            if self._pending is not None and (
-                abs(x - self._pending)
-                <= self._gate.n_mad * self._gate.robust_sigma()
-            ):
-                # Two consecutive rejected samples that agree with each other:
-                # a level shift (real motion), not noise. Confirm immediately
-                # — spikes are rejected, sustained steps are followed (§4).
+            if self._outlier_run > settings.OUTLIER_BURST_RESET:
+                # Consecutive rejects are real motion, not noise: during a
+                # fast fold the samples disagree with each other (they are
+                # moving), so waiting for agreement starves the filter until
+                # the burst — fingers visibly deformed (2026-09-09). Reset
+                # instead of fighting it (§4). The confidence freeze protects
+                # the output against garbage snaps while confidence is low.
                 reseed_value = x
-            elif self._outlier_run > settings.OUTLIER_BURST_RESET:
-                # Sustained but mutually inconsistent deviation: re-acquisition
-                # or garbage — reset instead of fighting it forever (§4).
-                reseed_value = x
-            else:
-                self._pending = x
         else:
-            self._pending = None
             self._outlier_run = 0
 
         if reseed_value is not None:
