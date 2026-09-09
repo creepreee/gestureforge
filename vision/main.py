@@ -12,6 +12,7 @@ import argparse
 import time
 
 from config import settings
+from debug.landmark_log import LandmarkLog
 from debug.telemetry import Telemetry
 from debug.visualizer import Visualizer
 from vision import confidence as confidence_mod
@@ -28,6 +29,10 @@ def parse_args():
                         help="disable CSV telemetry logging")
     parser.add_argument("--duration", type=float, default=0.0,
                         help="stop after N seconds (0 = run until 'q')")
+    parser.add_argument("--record-landmarks", type=str, default=None,
+                        metavar="CSV",
+                        help="record raw + filtered landmarks per frame for "
+                             "raw-vs-filtered follow analysis")
     return parser.parse_args()
 
 
@@ -35,6 +40,9 @@ def main() -> int:
     args = parse_args()
 
     telemetry = None if args.no_telemetry else Telemetry("telemetry_phase2.csv")
+    landmark_log = (
+        LandmarkLog(args.record_landmarks) if args.record_landmarks else None
+    )
     visualizer = Visualizer(show=not args.no_window)
     hand_filter = HandFilter()
 
@@ -96,6 +104,8 @@ def main() -> int:
                     timestamp_ms=frame.timestamp_ms,
                 )
                 last_timestamp_ms = frame.timestamp_ms
+                if landmark_log:
+                    landmark_log.write_frame(frame)
                 process_ms = (time.perf_counter() - t2) * 1000
 
                 fps = telemetry.tick_fps() if telemetry else 0.0
@@ -121,6 +131,8 @@ def main() -> int:
         elapsed = time.perf_counter() - start
         if telemetry:
             telemetry.close()
+        if landmark_log:
+            landmark_log.close()
         visualizer.close()
         if frames_processed:
             print(
