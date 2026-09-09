@@ -48,10 +48,14 @@ OUTLIER_N_MAD = 4.0              # reject if |x - median| > n * robust_sigma
 # (2026-09-08); measured 2026-09-09 on live fist/finger-fold gestures that
 # sustained fast motion starved the filter for ~9 frames (~560 ms) because
 # moving samples never agree with each other, so the old level-shift
-# confirmation never fired — filtered fingers visibly deformed. 2 = the
-# third consecutive reject re-seeds; the LOW/NONE confidence freeze is what
-# guards against garbage snaps, so the burst count can be this small.
-OUTLIER_BURST_RESET = 2
+# confirmation never fired — filtered fingers visibly deformed. Lowered to
+# 2 the same day (trail cap ~3 frames), then to 1 on 2026-09-09: at very
+# fast waves the first two rejected samples are substituted predictions
+# (~155 ms hold at 13 FPS) before the re-seed snaps to truth, which users
+# still saw as trailing. With 1, the second consecutive reject re-seeds
+# (trail cap ~1 frame). The LOW/NONE confidence freeze is what guards
+# against garbage snaps, so the burst count can be this small.
+OUTLIER_BURST_RESET = 1
 MAD_WARMUP = 3                   # samples before the MAD gate is trusted
 
 # Confidence coupling (JITTER_DESIGN §3): effective cutoff multiplied by:
