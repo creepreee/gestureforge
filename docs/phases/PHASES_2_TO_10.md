@@ -1,0 +1,97 @@
+# Phase 2 — Filtering (expanded 2026-09-07, implementation start)
+
+Implement `vision/filters.py` per `docs/JITTER_DESIGN.md` §1–§5. All constants
+live in `config/settings.py`; nothing hard-coded at call sites.
+
+## Tasks
+
+- [x] T2.1 `vision/filters.py` — `OneEuroFilter` (scalar): τ̂, derivative filter, speed-dependent cutoff, confidence-coupled effective cutoff (MEDIUM lowers cutoff; LOW freezes output = HOLD)
+- [x] T2.2 `vision/filters.py` — online σ estimation: exponential moving variance `var_t = (1-α)var_{t-1} + α(x_t - x̄_t)²`, σ_t = √var_t (JITTER_DESIGN §1)
+- [x] T2.3 `vision/filters.py` — adaptive dead zone, hysteresis-style (§2): inside radius r_dead = k·σ the output follows the input with a very low cutoff so slow real drift stays trackable; never hard-clips
+- [x] T2.4 `vision/filters.py` — MAD outlier gate (§4): rolling median + MAD over w frames; reject > n·1.4826·MAD → substitute prediction; k_burst consecutive rejects → reset filter to raw value
+- [x] T2.5 `vision/filters.py` — `HandFilter`: per-landmark per-coordinate chains (21×3), fills `Frame.filtered_hands` so raw + filtered ride together (ARCHITECTURE invariant 1)
+- [x] T2.6 Wire into `vision/main.py`: confidence computed from raw first, then filtering consumes it (confidence is raw-derived; order note documented)
+- [x] T2.7 `debug/visualizer.py`: raw-vs-filtered overlay (filtered solid, raw dim) + 'f' toggle; window title → Phase 2
+- [x] T2.8 `tests/test_filters.py`: synthetic noisy-step signal — stationary jitter ≤ dead zone, step response < 5 frames; outlier single-reject; burst reset; dead-zone slow-drift tracking; confidence HOLD
+- [x] T2.9 Blocking measurement task (carried from Phase 1): sustained ≥ 30 FPS run ≥ 60 s, hands in view, telemetry CSV; if detect_ms is the bottleneck, record it as the binding constraint before optimizing. **Resolved 2026-09-09 as a documented deviation: ≥ 30 FPS is not attainable on this machine; accepted at ~22 FPS headless (see below).**
+
+**Measurement 2026-09-08 (15 s runs, hand in view, 1280×720):**
+
+- Hand detection rate 202/202 frames; confidence HIGH (after fixes below).
+- **Binding constraint recorded: `detect_ms` p50 ≈ 44.5 ms (mean 47.7 ms) with a hand in frame** — alone caps FPS at ~22; whole-loop FPS ≈ 15 (overlay + imshow + per-frame telemetry flush add ~10 ms). With no hand in frame detect_ms ≈ 26 ms.
+- Two bugs found and fixed during measurement:
+  - **Color order**: OpenCV BGR was fed to mediapipe labeled SRGB (red/blue swapped) → detection 0/76 frames. Fixed with `COLOR_BGR2RGB` (`vision/hand_tracker.py`).
+  - **Rigidity reference miscalibrated**: `RIGIDITY_REFERENCE_RATIO` was 0.76; real hands measure ≈ 1.0 (mean 1.013, std 0.035) → 85% of samples at LOW confidence, freezing the filter. Recalibrated to 1.0 in `config/settings.py`.
+  - **Display mirror bug**: landmarks computed on the flipped frame were drawn on the raw frame → skeleton mirrored relative to the on-screen image. `process_frame` now returns the display frame the landmarks live in.
+- **Optimization needed to reach ≥ 30 FPS**: lower resolution (960×540 or 640×480) and/or threaded capture + lighter overlay are the candidates; GPU delegate is a fallback. TODO after this measurement.
+- 2026-09-08 (follow-up): a 15 s re-run measured 3 FPS — caused by the laptop on **battery mode + After Effects running** (detect_ms 45 → 113 ms under throttle), not a regression. Two FPS wins already landed: background capture thread (hides grab latency behind inference) and batched telemetry CSV flushes. Filter parameters retuned same day (min_cutoff 1→2 Hz, β 0.007→5.0 view-space u/s, dead-zone slow scale 0.1→0.25) so slow finger tilts track without deforming the filtered skeleton.
+- **Binding constraint confirmed and recorded (T2.9):** mediapipe 1.0.1 CPU (XNNPACK) inference is **~45 ms/frame with a hand in frame** (p50 44.5 ms, benchmarked 47 ms on saved frames) → hard ceiling ≈ 22 FPS headless, ≈ 13–15 FPS with the 720p debug overlay (overlay + imshow adds ~25 ms). Levers investigated and ruled out: GPU delegate is not compiled into this build (`GPU processing is disabled in build flags`), and input resolution is irrelevant (model resizes internally: 720p 47 ms vs 640p 56 ms). **≥ 30 FPS is not attainable on this machine with full-rate CPU inference.**
+- **DECISION 2026-09-09: accepted the documented deviation at ~22 FPS headless for Phase 2** (see `docs/DECISIONS.md` D10). The 720p debug overlay is for development only; production vision → Blender is headless and UDP-only, so ~22 FPS is the real operating point. Revisit with a GPU-capable mediapipe build in Phase 10 polish.
+
+## Exit criteria (JITTER_DESIGN §9)
+
+- Hand still 30 s: rotation-equivalent landmark delta ≤ 0.5° peak-to-peak (checked in Phase 4 end-to-end; here: filtered jitter σ²/area bounded by dead zone radius on synthetic + live data)
+- Deliberate fast motion: reaches ≥ 80% of displacement within 0.5 s of motion start (step response < 5 frames in unit tests)
+- No outlier sample ever visibly moves the output (MAD gate unit tests + live overlay)
+
+---
+
+# Phase 3 — Gesture Recognition (stub)
+
+`gestures/definitions.py`: PINCH (thumb-index distance vs hand-scale σ-adaptive
+thresholds), OPEN_PALM (extended-finger count), FIST. Each gesture = declarative
+`Gesture(name, activation, update, release, min_confirm_frames, min_release_frames)`
+evaluated by `gesture_engine.py`. Unit tests on recorded landmark sequences.
+
+---
+
+# Phase 4 — Single Interaction: Rotation (stub)
+
+`interaction/rotation_controller.py`: arcball hybrid (D6). Anchor on gesture
+activation, relative deltas, sensitivity config. Test in isolation with a
+synthetic object visualizer before Blender. Exit: JITTER_DESIGN §9 + feels right
+over 10-min session.
+
+---
+
+# Phase 5 — Scaling (stub)
+
+`interaction/scale_controller.py`: two-hand distance ratio D/D0, clamped
+[min,max], dead zone, smoothing. Gesture: TWO_HAND_SCALE overrides rotation.
+
+---
+
+# Phase 6 — Translation (stub)
+
+`interaction/translation_controller.py`: palm-position delta → object translate,
+separate gesture/mode so rotation is never accidentally triggered.
+
+---
+
+# Phase 7 — Selection / Grab (stub)
+
+`interaction/selection_controller.py`: pinch → ray-pick via communication query
+message (needs Blender→vision ack; first bidirectional message), pinch+move = grab.
+
+---
+
+# Phase 8 — Gesture State Machine hardening (stub)
+
+Full `state_machine.py` integration across all gestures, conflict arbitration
+(two gestures true simultaneously), hysteresis tuning with real session data.
+
+---
+
+# Phase 9 — Blender Add-on (stub)
+
+`blender_addon/`: add-on registration, modal timer UDP receiver, protocol.py
+schema enforcement, object_controller applying pose deltas, scene_manager target
+selection. Blender 4.5 API, stdlib only. Latency test: vision→applied ≤ 100 ms.
+
+---
+
+# Phase 10 — Polish (stub)
+
+Calibration flow (`vision/calibration.py`: neutral pose, range capture, σ
+estimation → config), config UI, telemetry dashboards, performance profiling,
+confidence-policy tuning, then the holographic-UI feature list from spec §28.

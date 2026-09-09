@@ -1,0 +1,90 @@
+"""Central configuration. Every tunable lives here — no magic numbers elsewhere.
+
+All values are initial defaults; calibration (Phase 10) and Phase 2 tuning
+update them via measured data, not by hand-editing call sites.
+"""
+
+import pathlib
+
+# --- Camera (verified in Phase 1 task T1.2; these are targets, not facts yet)
+CAMERA_INDEX = 0
+CAMERA_WIDTH = 1280
+CAMERA_HEIGHT = 720
+CAMERA_FPS = 30
+
+# --- Hand tracking (MediaPipe HandLandmarker, Tasks API)
+NUM_HANDS = 2
+MIN_HAND_DETECTION_CONFIDENCE = 0.5
+MIN_HAND_PRESENCE_CONFIDENCE = 0.5
+MIN_TRACKING_CONFIDENCE = 0.5
+
+# --- Filtering (see docs/JITTER_DESIGN.md for the math and rationale)
+# Tuned 2026-09-08 after live runs: min_cutoff 1.0 Hz was too laggy for
+# deliberate slow finger motion, and beta 0.007 added ~nothing at view-space
+# speeds (fast wave ~2 units/s → +0.014 Hz). Beta is now in view-space
+# units/s so speed actually raises the cutoff: 5.0 gives ~12 Hz at 2 u/s.
+ONE_EURO_MIN_CUTOFF_HZ = 2.0     # lower = steadier when still
+ONE_EURO_BETA = 5.0              # view-space u/s; higher = snappier when fast
+ONE_EURO_D_CUTOFF_HZ = 1.0       # derivative filter cutoff
+
+NOISE_EMA_ALPHA = 0.05           # online variance window (~20 frames @30fps)
+DEAD_ZONE_K_SIGMA = 2.5          # dead-zone radius = k * sigma
+DEAD_ZONE_SLOW_SCALE = 0.25      # cutoff multiplier inside the dead zone
+                                 # (0.1 held slow finger tilts ~1.6 s; 0.25
+                                 #  tracks them in ~0.1 s while still
+                                 #  suppressing per-frame jitter ~4-5x)
+OUTLIER_WINDOW = 15              # rolling window for median/MAD
+OUTLIER_N_MAD = 4.0              # reject if |x - median| > n * robust_sigma
+OUTLIER_BURST_RESET = 8          # consecutive rejects before filter reset
+MAD_WARMUP = 3                   # samples before the MAD gate is trusted
+
+# Confidence coupling (JITTER_DESIGN §3): effective cutoff multiplied by:
+CONF_CUTOFF_SCALE_HIGH = 1.0
+CONF_CUTOFF_SCALE_MEDIUM = 0.5   # MEDIUM -> stronger smoothing
+# LOW / NONE -> output frozen (HOLD), no cutoff applies.
+
+# A hand whose filter chains have not been updated for this long is treated as
+# re-acquisition: chains reset on its next appearance (no stale-stat artifacts).
+FILTER_STALE_RESET_S = 0.5
+
+VELOCITY_K_SIGMA = 3.0           # v_min = k * sigma / dt
+INTENT_CONFIRM_FRAMES = 3
+
+# --- Gesture state machine hysteresis
+GESTURE_CONFIRM_FRAMES_ON = 3
+GESTURE_CONFIRM_FRAMES_OFF = 5
+
+# --- Interaction sensitivity (meaningful params, spec section 18)
+ROTATION_SENSITIVITY = 1.0
+SCALE_SENSITIVITY = 1.0
+SCALE_MIN = 0.2
+SCALE_MAX = 5.0
+SCALE_DEAD_ZONE_RATIO = 0.02
+TRANSLATION_SENSITIVITY = 1.0
+
+# --- Communication (UDP, localhost; DECISIONS D4)
+UDP_SEND_IP = "127.0.0.1"
+UDP_SEND_PORT = 9870
+UDP_RECEIVE_PORT = 9871          # future Blender -> vision messages
+
+# --- Confidence policy (DECISIONS D9 + D9a fallback)
+# Visibility thresholds per landmark-mean; see vision/confidence.py
+CONF_HIGH_CUTOFF = 0.8          # mean visibility >= this → HIGH
+CONF_MEDIUM_CUTOFF = 0.5        # mean visibility >= this → MEDIUM, else LOW
+CONF_LOW_CUTOFF = 0.3           # per-landmark "weak" visibility cutoff
+
+# Geometric fallback (D9a: mediapipe 1.0.1 provides no visibility scores)
+# Reference ratio wrist→middle-MCP / wrist→index-MCP. Both joints are ~one
+# palm-length from the wrist, so the ratio is ~1.0; the original 0.76
+# (2026-09-07) was a mis-calibration that kept real hands at LOW confidence
+# (85% of samples >30% off). Re-measured 2026-09-08 on a live right hand:
+# mean 1.013, std 0.035. Re-calibrate in Phase 10 calibration flow.
+RIGIDITY_REFERENCE_RATIO = 1.0   # wrist→middle-MCP / wrist→index-MCP
+RIGIDITY_ERROR_MEDIUM = 0.15     # ratio deviation > 15% → at most MEDIUM
+RIGIDITY_ERROR_LOW = 0.30        # ratio deviation > 30% → LOW
+
+# --- Model assets
+PROJECT_ROOT = pathlib.Path(__file__).resolve().parent.parent
+MODEL_PATH = PROJECT_ROOT / "models" / "hand_landmarker.task"
+
+DEFAULT_FPS = 30.0               # dt fallback before the second frame arrives
