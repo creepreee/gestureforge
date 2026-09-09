@@ -152,6 +152,44 @@ def test_burst_reset_recovers_from_sustained_rejects():
     assert abs(out[-1] - 0.5) < 0.15
 
 
+def test_fast_wave_tracks_without_deadzone_crawl():
+    """Sustained constant-speed motion must NOT be classified as 'still'.
+
+    Regression for the 2026-09-09 live measurement: the hand-level motion
+    EMA converged to the displacement of a steady wave, so `delta <=
+    k*ema` turned true mid-motion, the 0.25 slow scale collapsed the
+    cutoff, and the yellow trailed the white by 100-300e-3 during fast
+    waves. The noise floor is now frozen during motion.
+    """
+    hf = HandFilter()
+    ts = 1000
+    base = np.zeros((21, 3), dtype=np.float32)
+    base[:, 0] = 0.0
+    base[:, 1] = np.linspace(-0.2, 0.3, 21)
+    vis = np.full(21, np.nan, dtype=np.float32)
+    # warmup: hand still (dead-zone noise floor adapts down)
+    for i in range(60):
+        hand = HandFrame(base.copy(), vis, 1.0, "Right", 0.99)
+        hf.update([hand], DT, [Confidence.HIGH], ts + i)
+    # then a fast steady wave: 0.1 view units/frame (3 u/s at 30 FPS)
+    moved = None
+    for i in range(40):
+        moved = base.copy()
+        moved[:, 0] += 0.1 * (i + 1)
+        hand = HandFrame(moved.copy(), vis, 1.0, "Right", 0.99)
+        filtered = hf.update([hand], DT, [Confidence.HIGH], ts + 60 + i)[0]
+    # yellow must track the wrist closely (crawl would leave it ~0.1+ behind
+    # with the slow scale permanently engaged)
+    lag = abs(filtered.landmarks[0, 0] - moved[0, 0])
+    assert lag < 0.1, f"wrist lag {lag:.3f} — dead zone likely still engaged"
+    # shape stays rigid: wrist-relative distances preserved
+    raw_d = np.linalg.norm(moved[:, :2] - moved[0:1, :2], axis=1)
+    filt_d = np.linalg.norm(
+        filtered.landmarks[:, :2] - filtered.landmarks[0:1, :2], axis=1
+    )
+    assert np.max(np.abs(filt_d - raw_d)) < 0.05
+
+
 def test_fast_continuous_motion_is_not_starved_by_gate():
     """Sustained fast motion (a fold/ramp) is followed, not gated away.
 

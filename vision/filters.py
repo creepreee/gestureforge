@@ -330,16 +330,17 @@ class HandFilter:
         # handedness label -> (list of 21×3 chains, last seen timestamp_ms)
         self._chains: Dict[str, List[RobustOneEuro]] = {}
         self._last_seen_ms: Dict[str, int] = {}
-        # hand-level motion state for the shared dead-zone decision:
-        # previous RAW landmarks and an EMA of max joint displacement.
+        # hand-level state for the shared dead-zone decision:
+        # previous RAW landmarks and the still-noise floor of max joint
+        # displacement (frozen during motion, follows noise while still).
         self._last_raw: Dict[str, np.ndarray] = {}
-        self._motion_ema: Dict[str, float] = {}
+        self._noise_floor: Dict[str, float] = {}
 
     def reset(self) -> None:
         self._chains.clear()
         self._last_seen_ms.clear()
         self._last_raw.clear()
-        self._motion_ema.clear()
+        self._noise_floor.clear()
 
     def _chains_for(self, handedness: str, timestamp_ms: int) -> List[RobustOneEuro]:
         chains = self._chains.get(handedness)
@@ -353,18 +354,21 @@ class HandFilter:
             chains = [RobustOneEuro() for _ in range(21 * 3)]
             self._chains[handedness] = chains
             self._last_raw.pop(handedness, None)
-            self._motion_ema.pop(handedness, None)
+            self._noise_floor.pop(handedness, None)
         self._last_seen_ms[handedness] = timestamp_ms
         return chains
 
     def _hand_dz_scale(self, handedness: str, raw_landmarks: np.ndarray) -> float:
         """Shared dead-zone scale for a whole hand (rigid-skeleton fix).
 
-        Hand motion = max joint displacement from the previous RAW frame. If
-        it stays within the hand's noise radius (k·σ of the motion EMA), the
-        hand is still → every chain slow-follows (≈ zero output delta). If
-        any joint moved beyond it, every chain follows at full speed, so
-        noisy fingertips never lag behind the wrist.
+        Hand motion = max joint displacement from the previous RAW frame. The
+        noise reference is a floor that follows the displacement noise ONLY
+        while the hand is still and is FROZEN during motion — an EMA that
+        chases motion converges to the displacement of sustained
+        constant-speed motion, the hand looks "still", the slow scale
+        collapses the cutoff, and fast waves visibly deform (measured
+        2026-09-09). If motion exceeds the noise radius, every chain follows
+        at full speed, so noisy fingertips never lag behind the wrist.
         """
         prev = self._last_raw.get(handedness)
         delta = 0.0
@@ -373,10 +377,17 @@ class HandFilter:
                 np.max(np.linalg.norm(raw_landmarks[:, :2] - prev[:, :2], axis=1))
             )
         self._last_raw[handedness] = raw_landmarks.copy()
-        alpha = settings.NOISE_EMA_ALPHA
-        ema = (1.0 - alpha) * self._motion_ema.get(handedness, 0.0) + alpha * delta
-        self._motion_ema[handedness] = ema
-        if delta <= settings.DEAD_ZONE_K_SIGMA * ema:
+
+        floor = self._noise_floor.get(handedness, settings.DEAD_ZONE_NOISE_SEED)
+        if delta <= settings.DEAD_ZONE_K_SIGMA * floor:
+            # still: the floor follows the displacement noise (adapts to
+            # hand distance from the camera).
+            alpha = settings.DEAD_ZONE_NOISE_ALPHA
+            floor = (1.0 - alpha) * floor + alpha * delta
+        # moving: floor stays frozen — motion must never raise the noise
+        # estimate.
+        self._noise_floor[handedness] = floor
+        if delta <= settings.DEAD_ZONE_K_SIGMA * floor:
             return settings.DEAD_ZONE_SLOW_SCALE
         return 1.0
 

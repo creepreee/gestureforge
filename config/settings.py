@@ -33,6 +33,15 @@ DEAD_ZONE_SLOW_SCALE = 0.25      # cutoff multiplier inside the dead zone
                                  # (0.1 held slow finger tilts ~1.6 s; 0.25
                                  #  tracks them in ~0.1 s while still
                                  #  suppressing per-frame jitter ~4-5x)
+# Hand-level dead-zone noise floor (2026-09-09): the floor follows the
+# max-joint per-frame displacement ONLY while the hand is still, and is
+# frozen during motion — otherwise the EMA converges to the displacement of
+# sustained constant-speed motion, the hand looks "still", the slow scale
+# collapses the cutoff, and fast waves visibly deform (measured: yellow
+# trailed ~100-300e-3 during steady motion). Seed from measured still-hand
+# max-joint noise (p50 17e-3, p90 70e-3 at 13.7 FPS).
+DEAD_ZONE_NOISE_ALPHA = 0.05     # floor EMA rate while still (~20 frames)
+DEAD_ZONE_NOISE_SEED = 0.03      # initial max-joint noise floor (view units)
 OUTLIER_WINDOW = 15              # rolling window for median/MAD
 OUTLIER_N_MAD = 4.0              # reject if |x - median| > n * robust_sigma
 # Consecutive rejects before the filter re-seeds on the raw value. Was 8

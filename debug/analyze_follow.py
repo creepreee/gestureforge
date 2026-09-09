@@ -154,27 +154,37 @@ def main() -> int:
               f"max dev {dev.max() * 100:.1f}%")
 
         # Divergence events: consecutive frames where the worst landmark
-        # error exceeds 0.1 view units (~10% of a hand) — the visible "yellow
-        # detaches from white" moments.
+        # error exceeds 0.1 view units (~10% of a hand). Split by whether the
+        # filter had control: at LOW/NONE confidence the output is frozen by
+        # design (D9 HOLD), so any divergence there is tracker degradation
+        # (e.g. mirrored re-detection near the frame edge), not filter lag.
         worst = d.max(axis=1)                      # (n,)
-        events, run = [], []
-        for i, e in enumerate(worst):
-            if e > 0.100:
-                run.append(e)
-            elif run:
-                events.append(run)
-                run = []
-        if run:
-            events.append(run)
-        if events:
-            lens = [len(e) for e in events]
-            peaks = [max(e) for e in events]
-            print(f"  divergence events (worst err > 0.1): {len(events)} "
-                  f"({100 * len(events) / n:.0f}% of track time)"
-                  f"  max duration {max(lens)} frames, "
+        conf_arr = np.array(t["conf"])
+        controlled = np.isin(conf_arr, ["HIGH", "MEDIUM"])
+
+        def events(mask):
+            ev, run = [], []
+            for e, ok in zip(worst, mask):
+                if ok and e > 0.100:
+                    run.append(e)
+                elif run:
+                    ev.append(run)
+                    run = []
+            if run:
+                ev.append(run)
+            return ev
+
+        ev_all = events(np.ones(n, dtype=bool))
+        ev_ctrl = events(controlled)
+        print(f"  divergence events (worst err > 0.1): "
+              f"{len(ev_ctrl)} while filter had control "
+              f"({100 * len(ev_ctrl) / max(n, 1):.0f}% of track time), "
+              f"{len(ev_all)} total (rest = LOW-confidence HOLD)")
+        if ev_ctrl:
+            lens = [len(e) for e in ev_ctrl]
+            peaks = [max(e) for e in ev_ctrl]
+            print(f"    controlled events: max duration {max(lens)} frames, "
                   f"max peak {max(peaks) * 1000:.0f} (x1000)")
-        else:
-            print("  divergence events (worst err > 0.1): none")
 
         # Jitter suppression while still: per-frame deltas are drift-invariant
         # (positional std conflates slow drift with per-frame noise).
