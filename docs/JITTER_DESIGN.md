@@ -82,9 +82,19 @@ reject x_t if |x_t - m_t| > n_mad·σ_r        (n_mad ≈ 4)
 ```
 
 On rejection: substitute prediction `x̂_{t-1} + d̂_{t-1}·τ̂_t` for that sample and
-increment `outlier_count`. If `outlier_count > k_burst` (e.g. 8 consecutive),
-assume real fast motion (or re-acquisition) and **reset the filter to the raw
-value** instead of fighting it — otherwise legit jumps get swallowed forever.
+increment `outlier_count`. If `outlier_count > k_burst`, assume real fast motion
+(or re-acquisition) and **reset the filter to the raw value** instead of
+fighting it — otherwise legit jumps get swallowed forever.
+
+**Correction 2026-09-09 (measured):** `k_burst = 2` (reset fires on the 3rd
+consecutive reject), not 8. A live fist/fold measurement showed that during
+sustained fast motion the rejected samples *disagree* with each other (the
+hand is moving), so an agreement-based confirmation never fires and the
+output sits on stale predictions for ~9 frames (~560 ms) — filtered fingers
+visibly deformed. After the fix: 13 divergence events (max 5 frames) → 4
+(max 3 frames) in a 30 s gesture-mix run. The burst count can be this small
+because the LOW/NONE confidence freeze already prevents garbage snaps: a
+re-seed only reaches the output when confidence ≥ MEDIUM.
 
 ## 5. Velocity & intent detection
 
