@@ -23,8 +23,15 @@ MIN_TRACKING_CONFIDENCE = 0.5
 # deliberate slow finger motion, and beta 0.007 added ~nothing at view-space
 # speeds (fast wave ~2 units/s → +0.014 Hz). Beta is now in view-space
 # units/s so speed actually raises the cutoff: 5.0 gives ~12 Hz at 2 u/s.
-ONE_EURO_MIN_CUTOFF_HZ = 2.0     # lower = steadier when still
-ONE_EURO_BETA = 5.0              # view-space u/s; higher = snappier when fast
+ONE_EURO_MIN_CUTOFF_HZ = 3.0     # lower = steadier when still. 3.0 (raised
+                                 # from 2.0 on 2026-09-09): first live
+                                 # end-to-end Blender test reported rotation
+                                 # lag; the 2 Hz time constant (~80 ms) on
+                                 # top of the ~60 ms frame period felt
+                                 # sluggish. Dead zone still absorbs the
+                                 # extra pass-through jitter when still.
+ONE_EURO_BETA = 8.0              # view-space u/s; higher = snappier when
+                                 # fast (raised from 5.0 same reason)
 ONE_EURO_D_CUTOFF_HZ = 1.0       # derivative filter cutoff
 
 NOISE_EMA_ALPHA = 0.05           # online variance window (~20 frames @30fps)
