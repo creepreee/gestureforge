@@ -44,8 +44,8 @@ live in `config/settings.py`; nothing hard-coded at call sites.
 - [x] T3.2 `gestures/gesture_engine.py` — per-gesture hysteresis machine IDLE→PENDING→ACTIVE→RELEASING→IDLE with temporal confirmation (3 on / 5 off) and threshold hysteresis (§6); confidence gating: frame < MEDIUM HOLDS silently (invariant 5); no hands → immediate release; events `activated/updated/released` with `update` payload (Phase 4 anchors).
 - [x] T3.3 Wire into `vision/main.py` — engine consumes FILTERED hands + confidence after filtering (invariant 2); `GestureEngine.states` rendered in the debug HUD as the gesture notice (ACTIVE green, transitional dimmed, IDLE hidden).
 - [x] T3.4 `tests/test_gestures.py` — synthetic landmark sequences: flicker suppression, PINCH lifecycle + hysteresis band, release flicker, OPEN_PALM/FIST detection, LOW-confidence HOLD, no-hands release. 47 tests total passing.
-- [ ] T3.5 σ-adaptive thresholds (μ + k·σ per JITTER_DESIGN §6) — deferred to the Phase 10 calibration flow; defaults measured above are in `config/settings.py`.
-- [ ] T3.6 Live validation run — PINCH/OPEN_PALM/FIST on the real hand with the HUD notice; tune `PINCH_DISTANCE_*` and the extended-finger ratio from real data (2026-09-09, pending).
+- [ ] T3.5 σ-adaptive thresholds (μ + k·σ per JITTER_DESIGN §6) — deferred to the Phase 10 calibration flow; fixed thresholds calibrated live (see T3.6) are in `config/settings.py`.
+- [x] T3.6 Live validation + calibration (2026-09-09) — `debug/calibrate_gestures.py` measured the pose distributions: open-palm pinch-dist p50 0.411, FIST 0.102, deliberate PINCH 0.067. Initial thresholds (0.35) sat between fist and palm → fists fired PINCH. Fixed: PINCH ON 0.22 + requires ≥1 of middle/ring/pinky extended (fist folds all three, pinch keeps them up); OPEN_PALM requires pinch-dist > 0.38 (a pinch keeps 3-4 fingers extended); band widened 0.22/0.38. Re-test verified: FIST/OPEN_PALM/PINCH segments classify 100% exclusively, HUD confirmed correct by the user.
 
 ---
 
