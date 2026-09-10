@@ -98,12 +98,19 @@ def make_pose(seq: int, t_send_ms: int,
     - rotate:    (rx, ry, rz) world-space Euler delta, radians
     - scale:     multiplicative factor (1.0 = no change)
     - translate: (dx, dy, dz) world-space offset
+
+    Numeric inputs are coerced to Python floats — callers hand over numpy
+    scalars from landmark math (float32), which json.dumps rejects.
     """
+
+    def _floats(v):
+        return [float(x) for x in v] if v is not None else None
+
     return encode(
         POSE, seq, t_send_ms,
-        rotate=list(rotate) if rotate is not None else None,
-        scale=scale,
-        translate=list(translate) if translate is not None else None,
+        rotate=_floats(rotate),
+        scale=float(scale) if scale is not None else None,
+        translate=_floats(translate),
         confidence=confidence,
     )
 

@@ -33,6 +33,24 @@ def test_round_trip_all_types():
         assert msg.v == protocol.SCHEMA_VERSION
 
 
+def test_pose_accepts_numpy_floats():
+    """Regression (2026-09-09): rotation math hands over numpy float32
+    scalars from landmark arrays; json.dumps rejects them. make_pose must
+    coerce to Python floats."""
+    import json
+    import numpy as np
+    data = protocol.make_pose(
+        9, 100,
+        rotate=(np.float32(0.1), np.float32(-0.2), np.float32(0.3)),
+        scale=np.float32(1.25),
+        translate=(np.float32(1.0), np.float32(2.0), np.float32(3.0)),
+    )
+    obj = json.loads(data)
+    assert obj["payload"]["rotate"] == pytest.approx([0.1, -0.2, 0.3], abs=1e-6)
+    assert obj["payload"]["scale"] == pytest.approx(1.25, abs=1e-6)
+    assert all(isinstance(v, float) for v in obj["payload"]["rotate"])
+
+
 def test_pose_payload_round_trip():
     data = protocol.make_pose(
         7, 500, rotate=(0.1, 0.2, 0.3), scale=1.25,
