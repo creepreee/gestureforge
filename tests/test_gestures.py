@@ -44,7 +44,7 @@ def make_hand(extended=("index", "middle", "ring", "pinky"),
     lm[1] = (-0.05, 0.03, 0.0)                    # thumb CMC
     lm[2] = (-0.07, 0.09, 0.0)                    # thumb MCP
     lm[3] = (-0.09, 0.15, 0.0)                    # thumb IP
-    lm[4] = ((-0.11, 0.20, 0.0) if thumb_extended
+    lm[4] = ((-0.15, 0.18, 0.0) if thumb_extended
              else (-0.04, 0.06, 0.0))             # thumb tip
     for name, (mcp, pip, dip, tip) in {
         "index": (5, 6, 7, 8),
@@ -134,8 +134,8 @@ def test_pinch_activates_and_releases_with_hysteresis():
     assert activated_at == 2
     assert eng.states["PINCH"] is GestureState.ACTIVE
 
-    # in-band gap (0.35 < 0.45 < 0.55): stays ACTIVE, keeps updating
-    evs = eng.update(frame_with([pinch_hand(0.45)], ts=ts)); ts += 1
+    # in-band gap (0.22 < 0.30 < 0.38): stays ACTIVE, keeps updating
+    evs = eng.update(frame_with([pinch_hand(0.30)], ts=ts)); ts += 1
     assert any(e.event == "updated" for e in evs)
     assert eng.states["PINCH"] is GestureState.ACTIVE
 
@@ -151,7 +151,7 @@ def test_pinch_activates_and_releases_with_hysteresis():
 def test_hysteresis_band_does_not_activate_fresh():
     """A fresh machine never activates inside the hysteresis band."""
     eng = GestureEngine()
-    evs = eng.update(frame_with([make_hand(pinch=0.45)], ts=0))
+    evs = eng.update(frame_with([pinch_hand(0.30)], ts=0))
     assert not any(e.event == "activated" for e in evs)
     assert eng.states["PINCH"] is GestureState.IDLE
 

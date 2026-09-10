@@ -75,12 +75,16 @@ GESTURE_CONFIRM_FRAMES_ON = 3    # consecutive activation frames → ACTIVE
 GESTURE_CONFIRM_FRAMES_OFF = 5   # consecutive release frames → IDLE
 
 # --- Gesture definitions (Phase 3; distances normalized by hand_scale)
-# PINCH: thumb-tip→index-tip distance ÷ hand_scale. Hysteresis band: enter
-# below ON, exit above OFF (OFF > ON kills boundary flicker; JITTER_DESIGN
-# §6 k_on/k_off). The σ-adaptive refinement (μ + k·σ from measured noise)
-# lands in the Phase 10 calibration flow; these are the Phase 3 defaults.
-PINCH_DISTANCE_ON = 0.35
-PINCH_DISTANCE_OFF = 0.55
+# Calibrated 2026-09-09 on a live pose cycle (debug/calibrate_gestures.py,
+# 329-frame recording): OPEN PALM pinch-dist p50 0.411, FIST 0.102,
+# deliberate PINCH 0.067. PINCH additionally requires ≥ 1 extended finger
+# among middle/ring/pinky (fists pinch anatomically: thumb sits on the
+# index — FIST measured 0 extended of the three, PINCH 100%) and OPEN_PALM
+# additionally requires the pinch distance above the OFF threshold (a pinch
+# keeps 3-4 fingers extended — only the tiny thumb-index gap distinguishes
+# it from an open palm).
+PINCH_DISTANCE_ON = 0.22
+PINCH_DISTANCE_OFF = 0.38
 
 # Extended-finger test: tip farther from the wrist than the PIP joint times
 # this ratio (1.0 = strictly farther; straight fingers measure ~1.3-1.6,

@@ -100,20 +100,46 @@ def extended_finger_count(hand: HandFrame) -> int:
     return sum(1 for tip, pip in fingers if _finger_extended(hand, tip, pip))
 
 
+def _trio_extended(hand: HandFrame) -> bool:
+    """True if ≥ 1 of middle/ring/pinky is extended.
+
+    A PINCH keeps the other three fingers up (measured 2026-09-09: 100%
+    extended during deliberate pinches); a FIST folds all of them (0%).
+    This is what keeps a fist from "pinching" — the thumb always sits on
+    the index in a fist (fist pinch-dist p50 0.102 vs pinch 0.067).
+    """
+    for tip, pip in (
+        (Landmark.MIDDLE_TIP, Landmark.MIDDLE_PIP),
+        (Landmark.RING_TIP, Landmark.RING_PIP),
+        (Landmark.PINKY_TIP, Landmark.PINKY_PIP),
+    ):
+        if _finger_extended(hand, tip, pip):
+            return True
+    return False
+
+
 # ------------------------------------------------------------ PINCH
 
 def _pinch_activation(ctx: GestureContext) -> bool:
     hand_conf = ctx.primary_hand()
     if hand_conf is None:
         return False
-    return pinch_distance(hand_conf[0]) < settings.PINCH_DISTANCE_ON
+    hand = hand_conf[0]
+    return (
+        pinch_distance(hand) < settings.PINCH_DISTANCE_ON
+        and _trio_extended(hand)   # a fist always "pinches" — exclude it
+    )
 
 
 def _pinch_release(ctx: GestureContext) -> bool:
     hand_conf = ctx.primary_hand()
     if hand_conf is None:
         return True  # hand gone → pinch ends
-    return pinch_distance(hand_conf[0]) > settings.PINCH_DISTANCE_OFF
+    hand = hand_conf[0]
+    return (
+        pinch_distance(hand) > settings.PINCH_DISTANCE_OFF
+        or not _trio_extended(hand)   # trio folds (fist closing) → end pinch
+    )
 
 
 def _pinch_update(ctx: GestureContext) -> float:
@@ -129,16 +155,24 @@ def _open_palm_activation(ctx: GestureContext) -> bool:
     hand_conf = ctx.primary_hand()
     if hand_conf is None:
         return False
-    return (extended_finger_count(hand_conf[0])
-            >= settings.OPEN_PALM_ACTIVATE_EXTENDED)
+    hand = hand_conf[0]
+    # A pinch keeps 3-4 fingers extended — only the small thumb-index gap
+    # separates it from an open palm (measured: pinch 0.067 vs palm 0.411).
+    return (
+        extended_finger_count(hand) >= settings.OPEN_PALM_ACTIVATE_EXTENDED
+        and pinch_distance(hand) > settings.PINCH_DISTANCE_OFF
+    )
 
 
 def _open_palm_release(ctx: GestureContext) -> bool:
     hand_conf = ctx.primary_hand()
     if hand_conf is None:
         return True
-    return (extended_finger_count(hand_conf[0])
-            < settings.OPEN_PALM_RELEASE_EXTENDED)
+    hand = hand_conf[0]
+    return (
+        extended_finger_count(hand) < settings.OPEN_PALM_RELEASE_EXTENDED
+        or pinch_distance(hand) <= settings.PINCH_DISTANCE_ON
+    )
 
 
 def _open_palm_update(ctx: GestureContext) -> int:
