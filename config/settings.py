@@ -99,7 +99,8 @@ FIST_ACTIVATE_EXTENDED = 1        # ≤ this many extended fingers → fist
 FIST_RELEASE_EXTENDED = 2         # rise above this → fist released
 
 # --- Interaction sensitivity (meaningful params, spec section 18)
-ROTATION_SENSITIVITY = 1.0
+ROTATION_SENSITIVITY = 1.0       # hand displacement (view units) → radians
+ROTATION_ROLL_SENSITIVITY = 1.0  # hand roll (radians) → radians about Z
 SCALE_SENSITIVITY = 1.0
 SCALE_MIN = 0.2
 SCALE_MAX = 5.0

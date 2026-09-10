@@ -50,9 +50,8 @@ Blender Add-on (modal timer receiver → object_controller applies transforms)
     sender.py               vision side
     receiver.py             reference receiver (tests)
 /blender_addon
-    __init__.py             Blender add-on entry, modal timer operator
-    object_controller.py    applies transforms to target object
-    scene_manager.py        target selection, properties
+    gestureforge_bridge.py  add-on: modal timer UDP receiver, object
+                            controller, N-panel UI (stdlib-only, one file)
 /config
     settings.py             all tunables, no magic numbers anywhere else
 /debug

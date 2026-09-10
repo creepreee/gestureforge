@@ -12,10 +12,12 @@ import argparse
 import time
 
 from config import settings
+from communication.sender import VisionSender
 from debug.landmark_log import LandmarkLog
 from debug.telemetry import Telemetry
 from debug.visualizer import Visualizer
-from gestures.gesture_engine import GestureEngine
+from gestures.gesture_engine import GestureEngine, GestureState
+from interaction.rotation_controller import RotationController
 from vision import confidence as confidence_mod
 from vision.filters import HandFilter
 from vision.hand_tracker import HandTracker
@@ -34,6 +36,8 @@ def parse_args():
                         metavar="CSV",
                         help="record raw + filtered landmarks per frame for "
                              "raw-vs-filtered follow analysis")
+    parser.add_argument("--no-udp", action="store_true",
+                        help="disable sending pose messages to Blender")
     return parser.parse_args()
 
 
@@ -47,6 +51,10 @@ def main() -> int:
     visualizer = Visualizer(show=not args.no_window)
     hand_filter = HandFilter()
     gesture_engine = GestureEngine()
+    rotation = RotationController()
+    sender = None if args.no_udp else VisionSender()
+    if sender:
+        sender.hello()
 
     frames_processed = 0
     start = time.perf_counter()
@@ -110,7 +118,25 @@ def main() -> int:
                 # Phase 3: gesture engine consumes FILTERED hands + confidence
                 # (ARCHITECTURE invariant 2). Events drive interaction in
                 # Phase 4; the HUD shows the live state below.
-                gesture_engine.update(frame, [c.level for c in hand_confs])
+                events = gesture_engine.update(
+                    frame, [c.level for c in hand_confs]
+                )
+
+                # Phase 4: FIST anchors and rotates (D6 arcball hybrid).
+                # Rotation deltas + gesture notices go to Blender over UDP.
+                for ev in events:
+                    if sender and ev.event in ("activated", "released"):
+                        sender.gesture(ev.gesture, ev.event, ev.handedness)
+                states = gesture_engine.states
+                if states.get("FIST") == GestureState.ACTIVE and frame.filtered_hands:
+                    if not rotation.active:
+                        rotation.start(frame.filtered_hands[0])
+                    rx, ry, rz = rotation.update(frame.filtered_hands[0])
+                    if sender:
+                        sender.pose(rotate=(rx, ry, rz),
+                                    confidence=frame.confidence.name)
+                else:
+                    rotation.stop()
                 if landmark_log:
                     landmark_log.write_frame(frame)
                 process_ms = (time.perf_counter() - t2) * 1000
@@ -141,6 +167,8 @@ def main() -> int:
             telemetry.close()
         if landmark_log:
             landmark_log.close()
+        if sender:
+            sender.close()
         visualizer.close()
         if frames_processed:
             print(

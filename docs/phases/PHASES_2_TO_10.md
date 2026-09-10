@@ -49,12 +49,17 @@ live in `config/settings.py`; nothing hard-coded at call sites.
 
 ---
 
-# Phase 4 — Single Interaction: Rotation (stub)
+# Phase 4 — Single Interaction: Rotation
 
-`interaction/rotation_controller.py`: arcball hybrid (D6). Anchor on gesture
-activation, relative deltas, sensitivity config. Test in isolation with a
-synthetic object visualizer before Blender. Exit: JITTER_DESIGN §9 + feels right
-over 10-min session.
+## Tasks
+
+- [x] T4.1 `interaction/rotation_controller.py` — arcball hybrid (D6): anchor on gesture activation (palm centroid + hand roll), relative deltas only; hand displacement → rotation about view X/Y, hand roll → rotation about Z. All math in the vision process (invariant 4); object never jumps on release/re-grab (invariant 3).
+- [x] T4.2 Wire into `vision/main.py` — FIST anchors + rotates; `VisionSender` streams pose deltas + gesture notices over UDP (D4); `--no-udp` flag for headless/filter-only testing.
+- [x] T4.3 `tests/test_rotation.py` — anchoring, displacement→delta mapping (sign conventions), roll→Z mapping, stop-freeze, re-anchor without jump. 59 tests total passing.
+- [ ] T4.4 Live end-to-end validation — Blender running with the add-on listening, FIST+move rotates the target object; latency (camera→applied) ≤ 100 ms per spec §16; anchor/jump behavior over a 10-minute session. Blocked on a live Blender session (2026-09-09).
+- [ ] T4.5 Two-hand mapping + INSPECT/arcball feel tuning — deferred until T4.4 validates the single-hand path.
+
+Exit: JITTER_DESIGN §9 + feels right over 10-min session.
 
 ---
 
@@ -86,11 +91,14 @@ Full `state_machine.py` integration across all gestures, conflict arbitration
 
 ---
 
-# Phase 9 — Blender Add-on (stub)
+# Phase 9 — Blender Add-on
 
-`blender_addon/`: add-on registration, modal timer UDP receiver, protocol.py
-schema enforcement, object_controller applying pose deltas, scene_manager target
-selection. Blender 4.5 API, stdlib only. Latency test: vision→applied ≤ 100 ms.
+## Tasks
+
+- [x] T9.1 `blender_addon/gestureforge_bridge.py` — Blender 4.5 add-on (early delivery 2026-09-09): modal timer operator drains UDP at 60 Hz non-blocking, newest-wins seq filtering (mirrors `communication/receiver.py`), applies rotate/scale/translate deltas to the target object with per-channel enable + sensitivity.
+- [x] T9.2 N-panel UI — target object, port, channel toggles, sensitivity, start/stop, connection status + packet counters. Runtime deps verified stdlib-only (bpy/socket/json) via AST check (D3).
+- [ ] T9.3 Latency test: vision→applied ≤ 100 ms (spec §16) — needs a live Blender session (pair with T4.4).
+- [ ] T9.4 `communication/protocol.py` schema-enforcement edge cases re-verified against the add-on in a real session.
 
 ---
 

@@ -40,17 +40,29 @@ stubs that get expanded when the previous phase passes its exit criteria.
 |---|---|
 | 1 — Tracking | ✅ complete (D9a confidence fallback) |
 | 2 — Filtering | ✅ complete — T2.1–T2.9 (T2.9 resolved as a documented ~22 FPS deviation, D10; filter tuned live: MAD gate + dead-zone fixes for fast-wave/fist tracking) |
-| 3 — Gestures | 🔄 in progress — T3.1–T3.4 done (PINCH/OPEN_PALM/FIST + hysteresis engine, 47 tests); T3.6 live validation pending |
-| 4–10 | ⬜ not started |
+| 3 — Gestures | ✅ complete — PINCH/OPEN_PALM/FIST + hysteresis engine, live-calibrated (fist-fires-PINCH fixed); gesture notice in HUD |
+| 4 — Rotation | 🔄 in progress — arcball hybrid controller + UDP streaming wired; live Blender validation pending (T4.4) |
+| 5–8 | ⬜ not started |
+| 9 — Blender add-on | 🔄 early delivery done — modal UDP receiver + object controller (stdlib-only); latency test pending |
+| 10 — Polish | ⬜ not started |
 
 Deviations: D9a (mediapipe 1.0.1 provides no landmark visibility scores; a
 documented geometric fallback drives the confidence policy) and D10 (≥ 30 FPS
 accepted at ~22 FPS headless on this machine) — `docs/DECISIONS.md`.
 
-## Quickstart (Phase 1, once implemented)
+## Quickstart (end-to-end, Phase 4 milestone)
 
 ```bash
-# vision side (Python 3.10 env)
+# 1. vision side (Python 3.10 env)
 pip install -r requirements.txt
-python -m vision.main
+python -m vision.main            # add --no-udp to run without Blender
+
+# 2. Blender side (4.5)
+#    Edit → Preferences → Add-ons → Install… → blender_addon/ (zip the
+#    folder or copy it into Blender's addons directory), enable
+#    "GestureForge Bridge"
+#    3D view → N → GestureForge → pick target → Start Listening
 ```
+
+Make a **FIST** and move/tilt your hand — the target object rotates
+relative to the anchor (release = frozen, re-grab = new anchor, no jumps).
