@@ -81,133 +81,147 @@ class GestureForgeProperties(PropertyGroup):
     stale_dropped: IntProperty(default=0)
 
 
+# ------------------------------------------------------- app timer receiver
+
+# Module-level receiver state. A `bpy.app.timers` callback is used instead of
+# a modal operator's event timer because **app timers fire even when no
+# Blender window has focus** — the user watches the camera overlay while
+# gesturing, so a focus-dependent receiver would silently do nothing
+# (found in the first live test, 2026-09-09).
+_receiver = {
+    "sock": None,
+}
+
+
+def _drain_and_apply():
+    """App-timer callback: drain the socket, apply the newest message.
+
+    Non-blocking, newest-wins (mirrors communication/receiver.py). Returns
+    the next poll interval, or None to stop (unregisters the timer).
+    """
+    sock = _receiver["sock"]
+    if sock is None:
+        return None
+    props = bpy.context.scene.gestureforge
+    newest = None
+    high = props.last_seq
+    while True:
+        try:
+            data, _addr = sock.recvfrom(MAX_DGRAM)
+        except BlockingIOError:
+            break
+        except OSError:
+            break
+        try:
+            msg = json.loads(data.decode("utf-8"))
+            if msg.get("v") != SCHEMA_VERSION:
+                continue
+            mtype = msg.get("type")
+            seq = msg.get("seq", -1)
+        except (UnicodeDecodeError, json.JSONDecodeError, AttributeError):
+            continue
+        if not isinstance(seq, int) or seq <= high:
+            props.stale_dropped += 1
+            continue
+        high = seq
+        newest = msg
+    if newest is not None:
+        props.last_seq = high
+        _apply(props, newest)
+    return 1.0 / 60.0
+
+
+def _apply(props, msg):
+    mtype = msg.get("type")
+    payload = msg.get("payload", {})
+
+    # Any valid packet is evidence the vision process is alive (the one-shot
+    # hello is lost when the add-on binds after vision started).
+    props.vision_connected = True
+
+    if mtype == TYPE_HELLO:
+        return
+    if mtype == TYPE_BYE:
+        props.vision_connected = False
+        return
+    if mtype == TYPE_GESTURE:
+        # diagnostics only; the info is visible in the vision HUD
+        return
+    if mtype != TYPE_POSE:
+        return
+
+    obj = props.target_object
+    if obj is None:
+        return
+    props.packets_seen += 1
+    k = props.sensitivity
+
+    rot = payload.get("rotate")
+    if rot and props.apply_rotate:
+        obj.rotation_mode = "XYZ"
+        obj.rotation_euler = (
+            obj.rotation_euler[0] + rot[0] * k,
+            obj.rotation_euler[1] + rot[1] * k,
+            obj.rotation_euler[2] + rot[2] * k,
+        )
+    scale = payload.get("scale")
+    if scale is not None and props.apply_scale and scale != 1.0:
+        obj.scale = tuple(s * (1.0 + (scale - 1.0) * k) for s in obj.scale)
+    tr = payload.get("translate")
+    if tr and props.apply_translate:
+        obj.location = (
+            obj.location[0] + tr[0] * k,
+            obj.location[1] + tr[1] * k,
+            obj.location[2] + tr[2] * k,
+        )
+
+
 # ------------------------------------------------------------------- operator
 
 class GESTUREFORGE_OT_listen(Operator):
-    """Start/stop receiving UDP gesture commands (modal timer)"""
+    """Start/stop receiving UDP gesture commands (background app timer)"""
 
     bl_idname = "gestureforge.listen"
     bl_label = "GestureForge Listen"
-    bl_description = "Receive hand-gesture commands from the vision process"
-
-    _timer = None
-    _sock = None
-
-    def modal(self, context, event):
-        props = context.scene.gestureforge
-        if not props.listening or event.type == "ESC":
-            return self.finish(context)
-        if event.type == "TIMER":
-            self.drain(context)
-        return {"PASS_THROUGH"}
-
-    def drain(self, context):
-        """Non-blocking drain, newest-wins (mirrors communication/receiver.py)."""
-        props = context.scene.gestureforge
-        newest = None
-        high = props.last_seq
-        while True:
-            try:
-                data, _addr = self._sock.recvfrom(MAX_DGRAM)
-            except BlockingIOError:
-                break
-            except OSError:
-                break
-            try:
-                msg = json.loads(data.decode("utf-8"))
-                if msg.get("v") != SCHEMA_VERSION:
-                    continue
-                mtype = msg.get("type")
-                seq = msg.get("seq", -1)
-            except (UnicodeDecodeError, json.JSONDecodeError, AttributeError):
-                continue
-            if not isinstance(seq, int) or seq <= high:
-                props.stale_dropped += 1
-                continue
-            high = seq
-            newest = msg
-        if newest is None:
-            return
-        props.last_seq = high
-        self.apply(context, newest)
-
-    def apply(self, context, msg):
-        props = context.scene.gestureforge
-        mtype = msg.get("type")
-        payload = msg.get("payload", {})
-
-        if mtype == TYPE_HELLO:
-            props.vision_connected = True
-            return
-        if mtype == TYPE_BYE:
-            props.vision_connected = False
-            return
-        if mtype == TYPE_GESTURE:
-            # diagnostics only; the info is visible in the vision HUD
-            return
-        if mtype != TYPE_POSE:
-            return
-
-        obj = props.target_object
-        if obj is None:
-            return
-        props.packets_seen += 1
-        k = props.sensitivity
-
-        rot = payload.get("rotate")
-        if rot and props.apply_rotate:
-            obj.rotation_mode = "XYZ"
-            obj.rotation_euler = (
-                obj.rotation_euler[0] + rot[0] * k,
-                obj.rotation_euler[1] + rot[1] * k,
-                obj.rotation_euler[2] + rot[2] * k,
-            )
-        scale = payload.get("scale")
-        if scale is not None and props.apply_scale and scale != 1.0:
-            obj.scale = tuple(s * (1.0 + (scale - 1.0) * k) for s in obj.scale)
-        tr = payload.get("translate")
-        if tr and props.apply_translate:
-            obj.location = (
-                obj.location[0] + tr[0] * k,
-                obj.location[1] + tr[1] * k,
-                obj.location[2] + tr[2] * k,
-            )
+    bl_description = (
+        "Receive hand-gesture commands from the vision process "
+        "(works even when this Blender window is not focused)"
+    )
 
     def execute(self, context):
         props = context.scene.gestureforge
         if props.listening:
-            return self.finish(context)
-        self._sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self._sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            return self.stop_listening(context)
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
-            self._sock.bind(("127.0.0.1", props.port))
+            sock.bind(("127.0.0.1", props.port))
         except OSError as exc:
             self.report({"ERROR"}, f"cannot bind UDP {props.port}: {exc}")
-            self._sock.close()
-            self._sock = None
+            sock.close()
             return {"CANCELLED"}
-        self._sock.setblocking(False)
+        sock.setblocking(False)
+        _receiver["sock"] = sock
         props.listening = True
         props.last_seq = -1
         props.vision_connected = False
         props.packets_seen = 0
         props.stale_dropped = 0
-        wm = context.window_manager
-        self._timer = wm.event_timer_add(1.0 / 60.0, window=context.window)
-        wm.modal_handler_add(self)
+        # App timer: fires even when Blender is unfocused.
+        bpy.app.timers.register(_drain_and_apply)
         self.report({"INFO"}, f"GestureForge listening on UDP {props.port}")
-        return {"RUNNING_MODAL"}
+        return {"FINISHED"}
 
-    def finish(self, context):
+    def stop_listening(self, context):
         props = context.scene.gestureforge
         props.listening = False
         props.vision_connected = False
-        if self._timer is not None:
-            context.window_manager.event_timer_remove(self._timer)
-            self._timer = None
-        if self._sock is not None:
-            self._sock.close()
-            self._sock = None
+        sock = _receiver["sock"]
+        _receiver["sock"] = None
+        if sock is not None:
+            sock.close()
+        if bpy.app.timers.is_registered(_drain_and_apply):
+            bpy.app.timers.unregister(_drain_and_apply)
         self.report({"INFO"}, "GestureForge stopped")
         return {"FINISHED"}
 
