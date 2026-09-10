@@ -24,7 +24,12 @@ class VisionSender:
         self.host = host or settings.UDP_SEND_IP
         self.port = port or settings.UDP_SEND_PORT
         self._sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self._seq = 0
+        # Seed seq from the wall clock: the receiver's newest-wins filter
+        # remembers the highest seq it has seen, so a restarted process
+        # must never count backwards (found live 2026-09-09: every packet
+        # of every run after the first was dropped as stale). ms timestamp
+        # guarantees monotonic increase across restarts.
+        self._seq = int(time.time() * 1000) & 0x3FFFFFFF
         self.enabled = True
 
     @property
