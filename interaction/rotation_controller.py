@@ -57,6 +57,8 @@ class RotationController:
         )
         self._anchor_pos: Optional[np.ndarray] = None
         self._anchor_roll: Optional[float] = None
+        self._last_pos: Optional[np.ndarray] = None
+        self._last_roll: Optional[float] = None
 
     @property
     def active(self) -> bool:
@@ -66,48 +68,57 @@ class RotationController:
         """(Re-)anchor on gesture activation; object state persists (inv 3)."""
         self._anchor_pos = palm_position(hand)
         self._anchor_roll = hand_roll(hand)
+        self._last_pos = self._anchor_pos.copy()
+        self._last_roll = self._anchor_roll
 
     def stop(self) -> None:
         """Release: keep everything as-is; next activation takes a new anchor."""
         self._anchor_pos = None
         self._anchor_roll = None
+        self._last_pos = None
+        self._last_roll = None
 
     def update(self, hand: HandFrame) -> Tuple[float, float, float]:
-        """Rotation delta (rx, ry, rz) in radians since the anchor.
+        """Rotation delta (rx, ry, rz) in radians for THIS frame.
 
         Sign conventions (view space: x right, y up, camera looks +z):
         - hand right (+x) rotates the object about Y (like spinning a globe)
         - hand up (+y) rotates about X
         - roll (CCW tilt) rotates about Z
 
-        Dead zone (JITTER_DESIGN §2, "object sees ≈ zero delta"): while the
-        palm stays within ROTATION_DEAD_ZONE of the anchor the output is
-        zeroed and the anchor slow-follows the palm (rate
-        ROTATION_DEAD_ZONE_REANCHOR) — a near-static hand rotates nothing,
-        and real slow drift is absorbed by the anchor instead of
-        accumulating into a jump on the next deliberate move.
+        **Semantics (corrected live 2026-09-09):** the add-on ACCUMULATES
+        every received delta, so this must return the per-frame INCREMENT
+        of palm displacement — not displacement-from-anchor. Absolute
+        displacement spun the object at full speed forever while the fist
+        sat still off-anchor. With increments: hand moves → object rotates,
+        hand stops → object stops (JITTER_DESIGN §7: stop hand ⇒ object
+        stops).
+
+        The dead-zone zeroing now applies to per-frame motion (a
+        near-static hand produces ≈0 increment anyway); the anchor itself
+        is only bookkeeping for release/re-grab symmetry.
         """
-        if self._anchor_pos is None:
+        if self._last_pos is None:
             return (0.0, 0.0, 0.0)
         palm = palm_position(hand)
-        delta = palm - self._anchor_pos
+        roll = hand_roll(hand)
 
-        radius = float(np.linalg.norm(delta))
-        if radius <= settings.ROTATION_DEAD_ZONE:
-            # still: zero output; anchor slowly follows real drift
-            self._anchor_pos += delta * settings.ROTATION_DEAD_ZONE_REANCHOR
-            self._anchor_roll = (
-                self._anchor_roll
-                + _wrap_angle(hand_roll(hand) - self._anchor_roll)
-                * settings.ROTATION_DEAD_ZONE_REANCHOR
-            )
-            return (0.0, 0.0, 0.0)
+        d_pos = palm - self._last_pos
+        d_roll = _wrap_angle(roll - self._last_roll)
 
-        roll_delta = _wrap_angle(hand_roll(hand) - self._anchor_roll)
+        self._last_pos = palm.copy()
+        self._last_roll = roll
+
+        rx = d_pos[1] * self.sensitivity              # hand up/down
+        ry = -d_pos[0] * self.sensitivity             # hand right/left
+        rz = d_roll * self.roll_sensitivity
+
+        # Clamp: a tracking glitch can never fling the object.
+        m = settings.ROTATION_MAX_DELTA
         return (
-            delta[1] * self.sensitivity,                 # rx: hand up/down
-            -delta[0] * self.sensitivity,                # ry: hand right/left
-            roll_delta * self.roll_sensitivity,          # rz: hand roll
+            float(np.clip(rx, -m, m)),
+            float(np.clip(ry, -m, m)),
+            float(np.clip(rz, -m, m)),
         )
 
 

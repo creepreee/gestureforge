@@ -106,8 +106,16 @@ FIST_ACTIVATE_EXTENDED = 1        # ≤ this many extended fingers → fist
 FIST_RELEASE_EXTENDED = 2         # rise above this → fist released
 
 # --- Interaction sensitivity (meaningful params, spec section 18)
-ROTATION_SENSITIVITY = 1.0       # hand displacement (view units) → radians
-ROTATION_ROLL_SENSITIVITY = 1.0  # hand roll (radians) → radians about Z
+# Rotation deltas are PER-FRAME INCREMENTS of palm displacement (not
+# displacement-from-anchor): the add-on accumulates every received delta, so
+# sending absolute displacement spun the object forever while the fist was
+# held off-anchor (found live 2026-09-09: cube spun at insane speed with a
+# still fist). With increments, the cube tracks the hand and stops when the
+# hand stops. k maps a full sweep (~0.5 view units) to ~1.5 rad (~85°).
+ROTATION_SENSITIVITY = 3.0       # per-frame displacement increment → radians
+ROTATION_ROLL_SENSITIVITY = 1.0  # per-frame roll increment → radians about Z
+ROTATION_MAX_DELTA = 0.2         # per-frame clamp (rad): a tracking glitch
+                                 # can never fling the object
 # Rotation dead zone (JITTER_DESIGN §2: the object sees ≈ zero delta while
 # the hand is still). 2026-09-09 live test: near-static hands still rotated
 # the object — the filter's dead zone slow-follows drift instead of zeroing

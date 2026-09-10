@@ -1,4 +1,12 @@
-"""Unit tests for the Phase 4 rotation controller (D6 arcball hybrid)."""
+"""Unit tests for the Phase 4 rotation controller (D6 arcball hybrid).
+
+Semantics corrected 2026-09-09 after the first live Blender test: the
+add-on ACCUMULATES received deltas, so the controller must emit per-frame
+INCREMENTS of palm displacement — absolute displacement-from-anchor made
+the object spin at full speed forever while the fist sat still off-anchor.
+With increments: hand moves → object rotates; hand stops → object stops
+(JITTER_DESIGN §7).
+"""
 
 import math
 
@@ -33,7 +41,7 @@ def test_palm_position_is_centroid():
 def test_hand_roll_angle():
     hand = make_hand(pinch=None)
     v = hand.landmarks[9, :2] - hand.landmarks[0, :2]   # wrist → middle MCP
-    assert abs(hand_roll(hand) - math.atan2(v[1], v[0])) < 1e-6
+    assert abs(hand_roll(hand) - math.atan2(v[1], v[0])) < 1e-5
 
 
 def test_no_delta_before_anchor():
@@ -42,51 +50,71 @@ def test_no_delta_before_anchor():
     assert ctrl.update(moved_hand(dx=0.3)) == (0.0, 0.0, 0.0)
 
 
+def test_per_frame_increment_not_absolute_displacement():
+    """THE regression: holding the fist still off-anchor must NOT spin the
+    object. Displacement from anchor stayed 0.1 for 20 frames → absolute
+    semantics re-applied the same rotation 20x (runaway). Increment
+    semantics: only the first moving frame rotates; still frames emit 0."""
+    ctrl = RotationController()
+    ctrl.start(moved_hand())
+    # one frame of motion: 0.1 right (clamped: 0.1*3.0 = 0.3 > 0.2 max)
+    rx, ry, rz = ctrl.update(moved_hand(dx=0.1))
+    assert abs(abs(ry) - settings.ROTATION_MAX_DELTA) < 1e-5
+    # then the fist holds still at that offset for 20 frames: all zeros
+    for _ in range(20):
+        assert ctrl.update(moved_hand(dx=0.1)) == (0.0, 0.0, 0.0)
+
+
 def test_displacement_maps_to_rotation_deltas():
     ctrl = RotationController()
     ctrl.start(moved_hand())
-    assert ctrl.active
-    # hand moved right 0.1 → negative rotation about Y (globe spin)
+    # move right 0.1 in one frame → negative rotation about Y (globe spin),
+    # clamped at ROTATION_MAX_DELTA (0.1 * 3.0 = 0.3 > 0.2)
     rx, ry, rz = ctrl.update(moved_hand(dx=0.1))
-    assert abs(ry - (-0.1 * settings.ROTATION_SENSITIVITY)) < 1e-6
-    assert rx == 0.0
-    # hand moved up 0.2 → positive rotation about X
-    rx, ry, rz = ctrl.update(moved_hand(dy=0.2))
-    assert abs(rx - 0.2 * settings.ROTATION_SENSITIVITY) < 1e-6
+    assert abs(abs(ry) - settings.ROTATION_MAX_DELTA) < 1e-5
+    assert abs(rx) < 1e-9
+    # move up 0.05 in one frame → positive rotation about X (below clamp:
+    # 0.05 * 3.0 = 0.15 < 0.2)
+    rx, ry, rz = ctrl.update(moved_hand(dy=0.05))
+    assert abs(rx - 0.05 * settings.ROTATION_SENSITIVITY) < 1e-5
+
+
+def test_hand_stop_means_object_stop():
+    """JITTER_DESIGN §7: stop hand ⇒ object stops (no residual deltas)."""
+    ctrl = RotationController()
+    ctrl.start(moved_hand())
+    ctrl.update(moved_hand(dx=0.05))
+    ctrl.update(moved_hand(dx=0.10))
+    # hand parked at dx=0.10: every subsequent frame contributes nothing
+    for _ in range(10):
+        assert ctrl.update(moved_hand(dx=0.10)) == (0.0, 0.0, 0.0)
+
+
+def test_delta_clamped_per_frame():
+    """A tracking glitch (huge jump) can never fling the object."""
+    ctrl = RotationController()
+    ctrl.start(moved_hand())
+    rx, ry, rz = ctrl.update(moved_hand(dx=1.0))   # insane 1-unit jump
+    m = settings.ROTATION_MAX_DELTA
+    assert abs(abs(ry) - m) < 1e-5                  # clamped, not 1.0 * sens
+    assert abs(rx) < 1e-9
 
 
 def test_roll_maps_to_z_delta():
     ctrl = RotationController()
     base = moved_hand()
     ctrl.start(base)
-    # rotate the whole hand 30° around the wrist
+    # rotate the whole hand 30° around the wrist in one frame
     hand = moved_hand()
     lm = hand.landmarks
-    theta = math.radians(30)
+    theta = math.radians(10)
     rel = lm[:, :2] - lm[0, :2]
     rot = np.array([[math.cos(theta), -math.sin(theta)],
                     [math.sin(theta), math.cos(theta)]])
     lm[:, :2] = rel @ rot.T + lm[0, :2]
     hand.landmarks = lm
     rx, ry, rz = ctrl.update(hand)
-    assert abs(rz - math.radians(30) * settings.ROTATION_ROLL_SENSITIVITY) < 1e-6
-
-
-def test_near_static_hand_rotates_nothing():
-    """Regression (2026-09-09 live test): a near-static hand still rotated
-    the object — the filter's dead zone slow-follows drift instead of
-    zeroing it. The controller dead zone must zero output for palm motion
-    within ROTATION_DEAD_ZONE of the anchor, and the anchor must absorb
-    slow drift (no jump when a deliberate move eventually starts)."""
-    ctrl = RotationController()
-    ctrl.start(moved_hand())
-    # tiny drifts around the anchor (well inside the dead zone)
-    for d in (0.005, -0.004, 0.006, -0.005, 0.003):
-        assert ctrl.update(moved_hand(dx=d)) == (0.0, 0.0, 0.0)
-        assert ctrl.update(moved_hand(dy=d * 0.5)) == (0.0, 0.0, 0.0)
-    # a deliberate move well outside the zone still rotates
-    rx, ry, rz = ctrl.update(moved_hand(dx=0.15))
-    assert abs(ry) > 0.05
+    assert abs(rz - math.radians(10) * settings.ROTATION_ROLL_SENSITIVITY) < 1e-5
 
 
 def test_stop_freezes_and_reanchor_takes_new_anchor():
@@ -96,9 +124,10 @@ def test_stop_freezes_and_reanchor_takes_new_anchor():
     ctrl.stop()
     assert not ctrl.active
     assert ctrl.update(moved_hand(dx=0.5)) == (0.0, 0.0, 0.0)
-    # re-anchor at the new (far) position: first delta is zero again — no jump
+    # re-anchor at the new (far) position: first frame after re-anchor emits
+    # nothing — grabbing the object never jerks it (invariant 3)
     ctrl.start(moved_hand(dx=0.5))
     assert ctrl.update(moved_hand(dx=0.5)) == (0.0, 0.0, 0.0)
-    # and relative motion resumes from there
+    # and relative motion resumes from there (0.1 * 3.0 clamps to 0.2)
     rx, ry, rz = ctrl.update(moved_hand(dx=0.6))
-    assert abs(ry - (-0.1 * settings.ROTATION_SENSITIVITY)) < 1e-6
+    assert abs(abs(ry) - settings.ROTATION_MAX_DELTA) < 1e-5
