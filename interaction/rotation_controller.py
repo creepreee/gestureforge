@@ -79,10 +79,30 @@ class RotationController:
         - hand right (+x) rotates the object about Y (like spinning a globe)
         - hand up (+y) rotates about X
         - roll (CCW tilt) rotates about Z
+
+        Dead zone (JITTER_DESIGN §2, "object sees ≈ zero delta"): while the
+        palm stays within ROTATION_DEAD_ZONE of the anchor the output is
+        zeroed and the anchor slow-follows the palm (rate
+        ROTATION_DEAD_ZONE_REANCHOR) — a near-static hand rotates nothing,
+        and real slow drift is absorbed by the anchor instead of
+        accumulating into a jump on the next deliberate move.
         """
         if self._anchor_pos is None:
             return (0.0, 0.0, 0.0)
-        delta = palm_position(hand) - self._anchor_pos
+        palm = palm_position(hand)
+        delta = palm - self._anchor_pos
+
+        radius = float(np.linalg.norm(delta))
+        if radius <= settings.ROTATION_DEAD_ZONE:
+            # still: zero output; anchor slowly follows real drift
+            self._anchor_pos += delta * settings.ROTATION_DEAD_ZONE_REANCHOR
+            self._anchor_roll = (
+                self._anchor_roll
+                + _wrap_angle(hand_roll(hand) - self._anchor_roll)
+                * settings.ROTATION_DEAD_ZONE_REANCHOR
+            )
+            return (0.0, 0.0, 0.0)
+
         roll_delta = _wrap_angle(hand_roll(hand) - self._anchor_roll)
         return (
             delta[1] * self.sensitivity,                 # rx: hand up/down

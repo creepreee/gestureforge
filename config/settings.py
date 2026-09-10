@@ -108,6 +108,15 @@ FIST_RELEASE_EXTENDED = 2         # rise above this → fist released
 # --- Interaction sensitivity (meaningful params, spec section 18)
 ROTATION_SENSITIVITY = 1.0       # hand displacement (view units) → radians
 ROTATION_ROLL_SENSITIVITY = 1.0  # hand roll (radians) → radians about Z
+# Rotation dead zone (JITTER_DESIGN §2: the object sees ≈ zero delta while
+# the hand is still). 2026-09-09 live test: near-static hands still rotated
+# the object — the filter's dead zone slow-follows drift instead of zeroing
+# it. The controller now zeroes output while the palm is within this radius
+# of the anchor and re-anchors slowly inside it (real drift never
+# accumulates into a jump on re-grab). Palm centroid averages 5 joints, so
+# its still-noise (p50 ~10e-3) is well under this radius.
+ROTATION_DEAD_ZONE = 0.03        # view units
+ROTATION_DEAD_ZONE_REANCHOR = 0.1  # anchor follow rate inside the zone
 SCALE_SENSITIVITY = 1.0
 SCALE_MIN = 0.2
 SCALE_MAX = 5.0

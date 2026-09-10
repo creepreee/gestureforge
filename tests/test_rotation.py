@@ -72,6 +72,23 @@ def test_roll_maps_to_z_delta():
     assert abs(rz - math.radians(30) * settings.ROTATION_ROLL_SENSITIVITY) < 1e-6
 
 
+def test_near_static_hand_rotates_nothing():
+    """Regression (2026-09-09 live test): a near-static hand still rotated
+    the object — the filter's dead zone slow-follows drift instead of
+    zeroing it. The controller dead zone must zero output for palm motion
+    within ROTATION_DEAD_ZONE of the anchor, and the anchor must absorb
+    slow drift (no jump when a deliberate move eventually starts)."""
+    ctrl = RotationController()
+    ctrl.start(moved_hand())
+    # tiny drifts around the anchor (well inside the dead zone)
+    for d in (0.005, -0.004, 0.006, -0.005, 0.003):
+        assert ctrl.update(moved_hand(dx=d)) == (0.0, 0.0, 0.0)
+        assert ctrl.update(moved_hand(dy=d * 0.5)) == (0.0, 0.0, 0.0)
+    # a deliberate move well outside the zone still rotates
+    rx, ry, rz = ctrl.update(moved_hand(dx=0.15))
+    assert abs(ry) > 0.05
+
+
 def test_stop_freezes_and_reanchor_takes_new_anchor():
     ctrl = RotationController()
     ctrl.start(moved_hand())
