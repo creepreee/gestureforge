@@ -86,9 +86,10 @@ class RotationController:
         choices below already absorb. The receiver converts it to world
         space via the viewport orientation (trackball semantics).
 
-        Trackball mapping (dragging the object's front surface):
-        - hand right (+x) → front face moves right → +rotation about view y
-        - hand down (+y image = down) → front face down → +rotation about view x
+        Trackball mapping (live-calibrated 2026-09-12: L/R correct,
+        U/D and roll were inverted → signs below are the empirical fix):
+        - hand right (+x) → front face right → +rotation about view y
+        - hand up (−y image) → front face up → +rotation about view x
         - visual CCW hand tilt → +rotation about view z (toward viewer)
 
         **Semantics (corrected live 2026-09-09):** the add-on ACCUMULATES
@@ -110,9 +111,9 @@ class RotationController:
         self._last_pos = palm.copy()
         self._last_roll = roll
 
-        rx = d_pos[1] * self.sensitivity              # hand down → front down
+        rx = -d_pos[1] * self.sensitivity            # hand up → front up
         ry = d_pos[0] * self.sensitivity              # hand right → front right
-        rz = -d_roll * self.roll_sensitivity          # visual CCW tilt → +z_view
+        rz = d_roll * self.roll_sensitivity           # visual CCW tilt → +z_view
 
         # Clamp: a tracking glitch can never fling the object.
         m = settings.ROTATION_MAX_DELTA

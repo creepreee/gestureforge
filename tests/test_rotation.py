@@ -74,8 +74,8 @@ def test_displacement_maps_to_rotation_deltas():
     assert abs(abs(ry) - settings.ROTATION_MAX_DELTA) < 1e-5
     assert abs(rx) < 1e-9
     # move up 0.05 in one frame → positive rotation about X (below clamp:
-    # 0.05 * 3.0 = 0.15 < 0.2)
-    rx, ry, rz = ctrl.update(moved_hand(dy=0.05))
+    # 0.05 * 3.0 = 0.15 < 0.2); hand up is −y in image coords → +rx
+    rx, ry, rz = ctrl.update(moved_hand(dy=-0.05))
     assert abs(rx - 0.05 * settings.ROTATION_SENSITIVITY) < 1e-5
 
 
@@ -114,9 +114,9 @@ def test_roll_maps_to_z_delta():
     lm[:, :2] = rel @ rot.T + lm[0, :2]
     hand.landmarks = lm
     rx, ry, rz = ctrl.update(hand)
-    # visual CCW tilt (image y-down ⇒ negative d_roll) → +view-z; sign is
-    # flipped in the controller so the on-screen response matches the tilt
-    assert abs(rz + math.radians(10) * settings.ROTATION_ROLL_SENSITIVITY) < 1e-5
+    # d_roll = +10° (image coords); calibrated live 2026-09-12: rz = +d_roll
+    # matched on-screen behavior (user confirmed L/R, then flipped U/D+roll)
+    assert abs(rz - math.radians(10) * settings.ROTATION_ROLL_SENSITIVITY) < 1e-5
 
 
 def test_stop_freezes_and_reanchor_takes_new_anchor():
