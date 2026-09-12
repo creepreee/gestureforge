@@ -23,6 +23,8 @@ import bpy
 import json
 import socket
 
+from mathutils import Euler
+
 from bpy.props import (
     BoolProperty,
     FloatProperty,
@@ -156,14 +158,16 @@ def _apply(props, msg):
     props.packets_seen += 1
     k = props.sensitivity
 
+    # Rotation is applied in WORLD space (pre-multiply the object matrix):
+    # deltas are view-space (camera frame), so "hand left" must always spin
+    # the cube the same way regardless of how the cube is currently oriented.
+    # Accumulating in local Euler space made the mapping orientation-dependent
+    # ("weird and unpredictable" — live test 2026-09-11): at 90° local Z, an
+    # X delta became a world Y rotation.
     rot = payload.get("rotate")
     if rot and props.apply_rotate:
-        obj.rotation_mode = "XYZ"
-        obj.rotation_euler = (
-            obj.rotation_euler[0] + rot[0] * k,
-            obj.rotation_euler[1] + rot[1] * k,
-            obj.rotation_euler[2] + rot[2] * k,
-        )
+        delta = Euler((rot[0] * k, rot[1] * k, rot[2] * k), "XYZ").to_matrix().to_4x4()
+        obj.matrix_world = delta @ obj.matrix_world
     scale = payload.get("scale")
     if scale is not None and props.apply_scale and scale != 1.0:
         obj.scale = tuple(s * (1.0 + (scale - 1.0) * k) for s in obj.scale)
