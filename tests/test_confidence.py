@@ -114,6 +114,25 @@ def test_fallback_without_landmarks_is_low():
     assert hc.level == Confidence.LOW
 
 
+def test_fallback_3d_rotation_keeps_high_confidence():
+    """THE regression (2026-09-12): rigidly rotating the hand in 3D (palm
+    tilt toward edge-on) must NOT read as deformation. The old 2D projected
+    rigidity metric drifted 30-42% under tilt → LOW → frozen skeleton at
+    ~60° of fist rotation. 3D lengths are rotation-stable."""
+    vis = [np.nan] * 21
+    lm = _rigid_hand()
+    theta = np.radians(75)
+    rot_y = np.array([
+        [np.cos(theta), 0, np.sin(theta)],
+        [0, 1, 0],
+        [-np.sin(theta), 0, np.cos(theta)],
+    ], dtype=np.float32)
+    lm_tilted = lm @ rot_y.T
+    hc = confidence_mod.hand_confidence(vis, landmarks_view=lm_tilted,
+                                        handedness_score=0.99)
+    assert hc.level == Confidence.HIGH
+
+
 # ------------------------------------------------------- frame level
 
 def test_frame_confidence_is_min_over_hands():

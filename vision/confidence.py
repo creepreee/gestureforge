@@ -44,12 +44,17 @@ class HandConfidence:
 def _palm_rigidity_error(landmarks: np.ndarray) -> float:
     """Relative deviation of the palm-basis rigidity ratio.
 
-    Uses wrist→index-MCP and wrist→middle-MCP lengths in view space; their
-    ratio is nearly constant for a real (non-deforming) hand.
+    Uses wrist→index-MCP and wrist→middle-MCP lengths in **3D** (x, y, z).
+    Calibrated 2026-09-12: the original 2D (projected) metric confused palm
+    TILT with deformation — foreshortening at ~60°+ rotated views changed the
+    two projected lengths unequally (ratio drift up to 42%), which dropped
+    confidence to LOW and froze the filtered skeleton mid-gesture. 3D lengths
+    are far more rotation-stable; residual drift under extreme tilt is
+    absorbed by the recalibrated thresholds (settings).
     """
-    wrist = landmarks[Landmark.WRIST][:2]
-    index_mcp = landmarks[Landmark.INDEX_MCP][:2]
-    middle_mcp = landmarks[Landmark.MIDDLE_MCP][:2]
+    wrist = landmarks[Landmark.WRIST]
+    index_mcp = landmarks[Landmark.INDEX_MCP]
+    middle_mcp = landmarks[Landmark.MIDDLE_MCP]
     d_index = float(np.linalg.norm(index_mcp - wrist))
     d_middle = float(np.linalg.norm(middle_mcp - wrist))
     if d_index < 1e-6:

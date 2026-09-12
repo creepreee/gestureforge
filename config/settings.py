@@ -148,8 +148,8 @@ CONF_LOW_CUTOFF = 0.3           # per-landmark "weak" visibility cutoff
 # (2026-09-07) was a mis-calibration that kept real hands at LOW confidence
 # (85% of samples >30% off). Re-measured 2026-09-08 on a live right hand:
 # mean 1.013, std 0.035. Re-calibrate in Phase 10 calibration flow.
-RIGIDITY_REFERENCE_RATIO = 1.0   # wrist→middle-MCP / wrist→index-MCP
-RIGIDITY_ERROR_MEDIUM = 0.15     # ratio deviation > 15% → at most MEDIUM
+RIGIDITY_REFERENCE_RATIO = 0.936  # 3D wrist→middle-MCP / wrist→index-MCP (calibrated live 2026-09-12)
+RIGIDITY_ERROR_MEDIUM = 0.10     # ratio deviation > 10% → at most MEDIUM (old 0.15 tripped on palm tilt)
 RIGIDITY_ERROR_LOW = 0.30        # ratio deviation > 30% → LOW
 
 # --- Model assets
