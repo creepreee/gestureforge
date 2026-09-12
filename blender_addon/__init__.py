@@ -23,7 +23,7 @@ import bpy
 import json
 import socket
 
-from mathutils import Euler, Vector
+from mathutils import Quaternion, Vector
 
 from bpy.props import (
     BoolProperty,
@@ -196,8 +196,15 @@ def _apply(props, msg):
         v = _view_to_world(Vector((rot[0] * k, rot[1] * k, rot[2] * k)))
         if v is None:
             v = Vector((rot[0] * k, rot[1] * k, rot[2] * k))
-        delta = v.to_track_quat("Z", "Y").to_matrix().to_4x4()
-        obj.matrix_world = delta @ obj.matrix_world
+        # Axial vector → rotation: angle = |v|, axis = v̂. (Bug found live
+        # 2026-09-12: to_track_quat on a near-zero vector returns an
+        # arbitrary LARGE rotation — a still hand emitted tiny deltas every
+        # frame and the object spun insanely fast forever. Zero-length must
+        # be skipped, not converted.)
+        angle = v.length
+        if angle > 1e-6:
+            delta = Quaternion(v.normalized(), angle).to_matrix().to_4x4()
+            obj.matrix_world = delta @ obj.matrix_world
     scale = payload.get("scale")
     if scale is not None and props.apply_scale and scale != 1.0:
         obj.scale = tuple(s * (1.0 + (scale - 1.0) * k) for s in obj.scale)
