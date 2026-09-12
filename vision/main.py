@@ -128,10 +128,17 @@ def main() -> int:
                     if sender and ev.event in ("activated", "released"):
                         sender.gesture(ev.gesture, ev.event, ev.handedness)
                 states = gesture_engine.states
-                if states.get("FIST") == GestureState.ACTIVE and frame.filtered_hands:
+                # Control uses RAW landmarks, not filtered ones (live finding
+                # 2026-09-12): the filter's smoothing time constant adds visible
+                # lag + jitter-induced stop-go motion to object control. Blender
+                # integrates the per-frame deltas itself, which averages out
+                # landmark noise — the filter stays for the HUD skeleton only.
+                # RAW is still dead-zone-gated and clamped in the controller.
+                ctrl_hand = frame.hands[0] if frame.hands else None
+                if states.get("FIST") == GestureState.ACTIVE and ctrl_hand is not None:
                     if not rotation.active:
-                        rotation.start(frame.filtered_hands[0])
-                    rx, ry, rz = rotation.update(frame.filtered_hands[0])
+                        rotation.start(ctrl_hand)
+                    rx, ry, rz = rotation.update(ctrl_hand)
                     if sender:
                         sender.pose(rotate=(rx, ry, rz),
                                     confidence=frame.confidence.name)
