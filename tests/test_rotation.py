@@ -114,7 +114,9 @@ def test_roll_maps_to_z_delta():
     lm[:, :2] = rel @ rot.T + lm[0, :2]
     hand.landmarks = lm
     rx, ry, rz = ctrl.update(hand)
-    assert abs(rz - math.radians(10) * settings.ROTATION_ROLL_SENSITIVITY) < 1e-5
+    # visual CCW tilt (image y-down ⇒ negative d_roll) → +view-z; sign is
+    # flipped in the controller so the on-screen response matches the tilt
+    assert abs(rz + math.radians(10) * settings.ROTATION_ROLL_SENSITIVITY) < 1e-5
 
 
 def test_stop_freezes_and_reanchor_takes_new_anchor():

@@ -23,7 +23,7 @@ import bpy
 import json
 import socket
 
-from mathutils import Euler
+from mathutils import Euler, Vector
 
 from bpy.props import (
     BoolProperty,
@@ -133,6 +133,30 @@ def _drain_and_apply():
     return 1.0 / 60.0
 
 
+def _view_to_world(v):
+    """Convert a view-space rotation VECTOR to world space.
+
+    The wire format carries a rotation vector in the camera view frame
+    (x right, y up, z toward the viewer). region_3d.view_rotation maps
+    view vectors onto world vectors (it is the viewport orientation;
+    view_rotation @ (0,0,-1) is the look direction) — including Blender's
+    Z-up convention baked in as a proper rotation, so no mirroring.
+
+    Returns None if no 3D viewport exists (caller falls back to identity).
+    """
+    wm = bpy.context.window_manager
+    for window in wm.windows:
+        for area in window.screen.areas:
+            if area.type != "VIEW_3D":
+                continue
+            space = area.spaces.active
+            region_3d = getattr(space, "region_3d", None)
+            if region_3d is None:
+                continue
+            return region_3d.view_rotation @ v
+    return None
+
+
 def _apply(props, msg):
     mtype = msg.get("type")
     payload = msg.get("payload", {})
@@ -159,14 +183,20 @@ def _apply(props, msg):
     k = props.sensitivity
 
     # Rotation is applied in WORLD space (pre-multiply the object matrix):
-    # deltas are view-space (camera frame), so "hand left" must always spin
-    # the cube the same way regardless of how the cube is currently oriented.
-    # Accumulating in local Euler space made the mapping orientation-dependent
-    # ("weird and unpredictable" — live test 2026-09-11): at 90° local Z, an
-    # X delta became a world Y rotation.
+    # deltas arrive as a view-space rotation vector and are converted through
+    # the live viewport orientation — true trackball semantics. The same hand
+    # motion always spins the object the same way on screen, regardless of the
+    # object's orientation OR how the viewport is positioned. (Previous bugs,
+    # found live 2026-09-11/12: local Euler accumulation was
+    # orientation-dependent; ignoring the viewport frame made "hand right"
+    # tumble the cube around Blender's depth axis, since the camera looks
+    # along world Y by default.)
     rot = payload.get("rotate")
     if rot and props.apply_rotate:
-        delta = Euler((rot[0] * k, rot[1] * k, rot[2] * k), "XYZ").to_matrix().to_4x4()
+        v = _view_to_world(Vector((rot[0] * k, rot[1] * k, rot[2] * k)))
+        if v is None:
+            v = Vector((rot[0] * k, rot[1] * k, rot[2] * k))
+        delta = v.to_track_quat("Z", "Y").to_matrix().to_4x4()
         obj.matrix_world = delta @ obj.matrix_world
     scale = payload.get("scale")
     if scale is not None and props.apply_scale and scale != 1.0:

@@ -79,12 +79,17 @@ class RotationController:
         self._last_roll = None
 
     def update(self, hand: HandFrame) -> Tuple[float, float, float]:
-        """Rotation delta (rx, ry, rz) in radians for THIS frame.
+        """View-space rotation VECTOR (rx, ry, rz), radians, for THIS frame.
 
-        Sign conventions (view space: x right, y up, camera looks +z):
-        - hand right (+x) rotates the object about Y (like spinning a globe)
-        - hand up (+y) rotates about X
-        - roll (CCW tilt) rotates about Z
+        The vector is expressed in the camera VIEW frame (x right, y up,
+        z toward the viewer); image landmarks are y-down, which the sign
+        choices below already absorb. The receiver converts it to world
+        space via the viewport orientation (trackball semantics).
+
+        Trackball mapping (dragging the object's front surface):
+        - hand right (+x) → front face moves right → +rotation about view y
+        - hand down (+y image = down) → front face down → +rotation about view x
+        - visual CCW hand tilt → +rotation about view z (toward viewer)
 
         **Semantics (corrected live 2026-09-09):** the add-on ACCUMULATES
         every received delta, so this must return the per-frame INCREMENT
@@ -93,10 +98,6 @@ class RotationController:
         sat still off-anchor. With increments: hand moves → object rotates,
         hand stops → object stops (JITTER_DESIGN §7: stop hand ⇒ object
         stops).
-
-        The dead-zone zeroing now applies to per-frame motion (a
-        near-static hand produces ≈0 increment anyway); the anchor itself
-        is only bookkeeping for release/re-grab symmetry.
         """
         if self._last_pos is None:
             return (0.0, 0.0, 0.0)
@@ -109,9 +110,9 @@ class RotationController:
         self._last_pos = palm.copy()
         self._last_roll = roll
 
-        rx = d_pos[1] * self.sensitivity              # hand up/down
-        ry = -d_pos[0] * self.sensitivity             # hand right/left
-        rz = d_roll * self.roll_sensitivity
+        rx = d_pos[1] * self.sensitivity              # hand down → front down
+        ry = d_pos[0] * self.sensitivity              # hand right → front right
+        rz = -d_roll * self.roll_sensitivity          # visual CCW tilt → +z_view
 
         # Clamp: a tracking glitch can never fling the object.
         m = settings.ROTATION_MAX_DELTA
