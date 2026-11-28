@@ -1,4 +1,4 @@
-# Locked Architectural Decisions
+﻿# Locked Architectural Decisions
 
 Status: **FINAL** — changes require a new dated entry explaining what changed and why.
 
@@ -68,7 +68,7 @@ Reason: mediapipe 1.0.1 (PyPI, Aug 2026) ships wheels for Python 3.9–3.12 only
 
 ## D3 — Blender: 4.5.9 portable
 
-**Chosen:** `C:/users/ubaid_i2c/Downloads/blender-4.5.9-windows-x64/blender-4.5.9-windows-x64/blender.exe` (verified on disk; bundled Python 3.11 — `python311.dll` present, `4.5/python` dir).
+**Chosen:** `<blender-portable>/blender.exe` (verified on disk; bundled Python 3.11 — `python311.dll` present, `4.5/python` dir).
 
 The add-on targets the Blender 4.5 API. No bundled-Python package installs required for Phase 1–9: the add-on only needs stdlib (`socket`, `json`).
 

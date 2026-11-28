@@ -1,4 +1,4 @@
-# System Specifications (verified on this machine, 2026-09-07)
+﻿# System Specifications (verified on this machine, 2026-09-07)
 
 ## Hardware
 
@@ -15,9 +15,9 @@ resolution/FPS via OpenCV probe. Do not assume QHD native output.
 
 | Component | Version | Verification |
 |---|---|---|
-| Blender (portable) | 4.5.9 | `blender.exe` found at `C:/users/ubaid_i2c/Downloads/blender-4.5.9-windows-x64/blender-4.5.9-windows-x64/` |
+| Blender (portable) | 4.5.9 | `blender.exe` found at `<blender-portable>/` |
 | Blender bundled Python | 3.11 (`python311.dll`, `4.5/python/`) | on-disk inspection |
-| App Python (vision side) | 3.10.19 (miniconda, `C:/users/ubaid_i2c/miniconda3`) | `python --version` |
+| App Python (vision side) | 3.10.19 (miniconda, `<miniconda>`) | `python --version` |
 | Other Pythons present | 3.14 (`py -3.14`), Python310 install | `py -0p` — **do not use 3.14: no mediapipe wheels** |
 | pip | 26.0.1 | `pip --version` |
 | numpy (already installed) | 2.2.6 | `pip list` |
